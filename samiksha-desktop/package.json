@@ -1,0 +1,39 @@
+{
+  "name": "samiksha-web-app",
+  "version": "1.0.0",
+  "homepage": "./",
+  "description": "Samiksha — Warm editorial daily self-scoring and introspection journal (local-first desktop package for PC & Mac).",
+  "main": "electron-main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:mac": "electron-builder --mac",
+    "build:win": "electron-builder --win",
+    "build:all": "electron-builder --mac --win"
+  },
+  "build": {
+    "appId": "com.aistudio.samiksha.desktop",
+    "productName": "Samiksha web app",
+    "files": [
+      "index.html",
+      "manifest.json",
+      "manifest.webmanifest",
+      "sw.js",
+      "apple-touch-icon.png",
+      "icon-192.png",
+      "icon-512.png",
+      "icon.svg",
+      "electron-main.js"
+    ],
+    "mac": {
+      "category": "public.app-category.lifestyle",
+      "target": ["dmg", "zip"]
+    },
+    "win": {
+      "target": ["nsis", "portable"]
+    }
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  }
+}

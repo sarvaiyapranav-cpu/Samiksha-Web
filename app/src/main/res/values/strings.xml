@@ -1,0 +1,125 @@
+<resources>
+    <string name="app_name">Samiksha web app</string>
+    <string name="app_subtitle">Daily Introspection Journal</string>
+
+    <!-- Navigation -->
+    <string name="nav_check_in">Check-In</string>
+    <string name="nav_trends">Trends</string>
+    <string name="nav_categories">Categories</string>
+
+    <!-- Header & Theme -->
+    <string name="cd_toggle_dark_mode">Switch to warm dark mode</string>
+    <string name="cd_toggle_light_mode">Switch to cotton parchment light mode</string>
+    <string name="cd_pick_date">Choose check-in date</string>
+    <string name="cd_previous_period">Previous period</string>
+    <string name="cd_next_period">Next period</string>
+    <string name="cd_editorial_banner">Botanical parchment illustration</string>
+
+    <!-- Daily Check-In -->
+    <string name="checkin_today">Today</string>
+    <string name="checkin_return_today">Jump to Today</string>
+    <string name="checkin_scale_low">1 · Quiet</string>
+    <string name="checkin_scale_mid">5 · Present</string>
+    <string name="checkin_scale_high">10 · Intense</string>
+    <string name="checkin_clear_score">Clear</string>
+    <string name="checkin_unlogged_hint">Slide or tap 1–10 to log</string>
+    <string name="checkin_other_title">Other — Add Custom Category</string>
+    <string name="checkin_other_subtitle">Track another personal pattern, habit, or emotional cue alongside the four core reflections.</string>
+    <string name="checkin_other_button">Add Custom Category</string>
+    <string name="checkin_note_title">Daily Reflection</string>
+    <string name="checkin_note_subtitle">Optional journal entry for this date</string>
+    <string name="checkin_note_placeholder">What stirred beneath the surface today? Capture a brief observation…</string>
+    <string name="checkin_saved_status">Saved locally</string>
+    <string name="checkin_unsaved_status">Unsaved changes</string>
+    <string name="checkin_save_button">Save Check-In</string>
+    <string name="checkin_save_hint">Auto-saves when switching days</string>
+    <string name="checkin_note_save_button">Save Reflection</string>
+    <string name="checkin_logged_count_format">%1$d of %2$d logged</string>
+
+    <!-- Trends -->
+    <string name="trends_title">Trends &amp; Progress</string>
+    <string name="trends_week">Week (7d)</string>
+    <string name="trends_month">Month (30d)</string>
+    <string name="trends_stat_days_logged">Days Logged</string>
+    <string name="trends_stat_period_avg">Period Avg</string>
+    <string name="trends_stat_largest_shift">Largest Shift</string>
+    <string name="trends_multi_chart_title">Multi-Category Timeline</string>
+    <string name="trends_multi_chart_hint">Drag or tap chart to inspect any day</string>
+    <string name="trends_filter_all">All</string>
+    <string name="trends_empty_title">No entries in this period</string>
+    <string name="trends_empty_subtitle">Score one or more categories in Daily Check-In to watch your patterns unfold here.</string>
+    <string name="trends_card_avg">Avg</string>
+    <string name="trends_card_range">Range</string>
+    <string name="trends_card_delta">Shift</string>
+    <string name="trends_card_view_history">History</string>
+    <string name="trends_detail_title">Category History</string>
+    <string name="trends_detail_no_entries">No scores logged for this category in the selected period.</string>
+    <string name="trends_detail_all_entries">Logged Entries</string>
+    <string name="trends_detail_period_entries">Entries in Period</string>
+    <string name="trends_detail_remove_history">Remove Historical Data</string>
+
+    <!-- Categories -->
+    <string name="categories_title">Categories</string>
+    <string name="categories_add_button">New Category</string>
+    <string name="categories_section_core">Core Categories</string>
+    <string name="categories_section_core_desc">Four foundational reflections, permanently locked to anchor your daily practice.</string>
+    <string name="categories_section_custom">Custom Categories</string>
+    <string name="categories_section_custom_empty">No custom categories yet. Create one to follow any personal theme.</string>
+    <string name="categories_section_archived">Archived</string>
+    <string name="categories_section_deleted">Deleted (History Kept)</string>
+    <string name="categories_section_deleted_desc">Removed from Daily Check-In and future trends. Past records remain visible in earlier periods until cleared.</string>
+    <string name="categories_badge_locked">Locked</string>
+    <string name="categories_badge_archived">Archived</string>
+    <string name="categories_badge_deleted">Deleted</string>
+    <string name="categories_days_logged_format">%1$d day(s) logged</string>
+
+    <!-- Category Actions & Dialogs -->
+    <string name="action_edit">Edit</string>
+    <string name="action_archive">Archive</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_clear_history">Clear History</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_create">Create</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_close">Close</string>
+
+    <string name="dialog_add_category_title">New Custom Category</string>
+    <string name="dialog_edit_category_title">Edit Custom Category</string>
+    <string name="dialog_category_name_label">Category Name</string>
+    <string name="dialog_category_name_placeholder">e.g. Impatience, Distraction, Envy</string>
+    <string name="dialog_category_cue_label">Reflection Cue (optional)</string>
+    <string name="dialog_category_cue_placeholder">e.g. Rushing, interrupting, or restless urgency</string>
+    <string name="dialog_category_color_label">Ink Color Swatch</string>
+    <string name="dialog_category_name_error">Please enter a category name.</string>
+
+    <string name="dialog_delete_title">Delete \"%1$s\"?</string>
+    <string name="dialog_delete_multi_day_body">This category has entries on %1$d days. By default, it will stop appearing in Daily Check-In and future trends from today onward while preserving its past trend history.</string>
+    <string name="dialog_delete_also_remove_history">Also remove all historical data for this category</string>
+    <string name="dialog_delete_single_day_body">This category has %1$d day logged (1 day or fewer), so deleting it will remove the category and its logged data completely.</string>
+
+    <string name="dialog_clear_history_title">Remove Historical Data?</string>
+    <string name="dialog_clear_history_active_body">This will permanently erase all %1$d logged score(s) for \"%2$s\". The category itself will remain available.</string>
+    <string name="dialog_clear_history_deleted_body">This will permanently erase all %1$d logged score(s) for \"%2$s\" and remove it from Deleted (History Kept).</string>
+
+    <!-- Settings & Local Backup Export / Import -->
+    <string name="cd_open_settings">Open settings and backup options</string>
+    <string name="settings_title">Settings &amp; Backup</string>
+    <string name="settings_local_badge">Stored locally on device · No sign-in required</string>
+    <string name="settings_appearance_title">Warm Dark Mode</string>
+    <string name="settings_appearance_subtitle">Switch between cotton parchment and candlelit espresso ink</string>
+    <string name="settings_backup_section">Data Export &amp; Import</string>
+    <string name="settings_export_title">Export Backup (JSON)</string>
+    <string name="settings_export_subtitle">Save all categories, daily scores, reflections, and preferences into a portable JSON file.</string>
+    <string name="settings_export_button">Export JSON</string>
+    <string name="settings_import_title">Import &amp; Merge Backup</string>
+    <string name="settings_import_subtitle">Select a Samiksha JSON backup to validate and safely merge with your existing journal data.</string>
+    <string name="settings_import_button">Import JSON</string>
+    <string name="settings_storage_summary_format">%1$d categories · %2$d scores · %3$d reflections</string>
+
+    <string name="dialog_import_preview_title">Merge Backup File?</string>
+    <string name="dialog_import_preview_body">Validated Samiksha backup containing %1$d custom categories, %2$d logged scores, and %3$d daily reflections. Existing entries are preserved and newer records are merged safely.</string>
+    <string name="dialog_import_apply_theme">Also apply theme preference from backup</string>
+    <string name="action_merge_backup">Merge Backup</string>
+</resources>

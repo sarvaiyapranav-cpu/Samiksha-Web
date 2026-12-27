@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="104" fill="#2A211C"/>
+  <g transform="translate(256, 268)">
+    <!-- Outer warm ivory petals -->
+    <path d="M -165 42 C -125 -5 -78 -12 -32 32 C -74 72 -128 74 -165 42 Z" fill="#FFFDF9"/>
+    <path d="M 165 42 C 125 -5 78 -12 32 32 C 74 72 128 74 165 42 Z" fill="#FFFDF9"/>
+    <path d="M -140 -58 C -88 -54 -48 -24 -26 24 C -82 32 -128 0 -140 -58 Z" fill="#B55D3C"/>
+    <path d="M 140 -58 C 88 -54 48 -24 26 24 C 82 32 128 0 140 -58 Z" fill="#B55D3C"/>
+    <path d="M -90 -130 C -45 -102 -18 -58 -14 -4 C -68 -18 -96 -72 -90 -130 Z" fill="#FFFDF9"/>
+    <path d="M 90 -130 C 45 -102 18 -58 14 -4 C 68 -18 96 -72 90 -130 Z" fill="#FFFDF9"/>
+    <!-- Center terracotta petal -->
+    <path d="M 0 -168 C 58 -105 64 -18 0 52 C -64 -18 -58 -105 0 -168 Z" fill="#B55D3C"/>
+    <!-- Calligraphy pen nib in antique ochre -->
+    <path d="M 0 -110 L 36 -26 L 20 34 L -20 34 L -36 -26 Z" fill="#C58B2A" stroke="#2A211C" stroke-width="10" stroke-linejoin="round"/>
+    <line x1="0" y1="-108" x2="0" y2="-28" stroke="#2A211C" stroke-width="9" stroke-linecap="round"/>
+    <circle cx="0" cy="-22" r="11" fill="#2A211C"/>
+    <!-- Warm sun disc at base -->
+    <circle cx="0" cy="60" r="28" fill="#C58B2A" stroke="#2A211C" stroke-width="10"/>
+  </g>
+</svg>

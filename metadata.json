@@ -1,0 +1,6 @@
+{
+  "name": "Samiksha web app",
+  "description": "A warm editorial daily self-scoring and introspection journal with local offline storage, custom categories, and trend analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

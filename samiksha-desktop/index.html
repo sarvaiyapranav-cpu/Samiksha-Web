@@ -1,0 +1,1687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" id="meta-theme-color" content="#FAF6F0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Samiksha" />
+  <title>Samiksha web app — Daily Introspection Journal</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FAF6F0;
+      --surface: #FFFDF9;
+      --surface-alt: #F3ECE1;
+      --surface-high: #EBE2D4;
+      --ink: #2A211C;
+      --ink-muted: #6B5B51;
+      --border: #E6DDD0;
+      --border-strong: #CFC2B3;
+      --terracotta: #B55D3C;
+      --terracotta-soft: #F4DFD5;
+      --ochre: #C58B2A;
+      --sage: #56785E;
+      --plum: #7D556A;
+      --error: #A63D32;
+      --error-soft: #F9DEDB;
+      --shadow: 0 6px 24px rgba(42, 33, 28, 0.05);
+      --font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    [data-theme="dark"] {
+      --bg: #191411;
+      --surface: #231C18;
+      --surface-alt: #2C241F;
+      --surface-high: #362C26;
+      --ink: #F4ECE2;
+      --ink-muted: #BBAEA2;
+      --border: #3C322B;
+      --border-strong: #5E5047;
+      --terracotta: #D98260;
+      --terracotta-soft: #5A2C1B;
+      --ochre: #E0A94B;
+      --sage: #83AA8C;
+      --plum: #B88AA3;
+      --error: #E37E72;
+      --error-soft: #60201A;
+      --shadow: 0 8px 28px rgba(0, 0, 0, 0.32);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overscroll-behavior-y: none;
+    }
+
+    button, input, textarea, label {
+      touch-action: manipulation;
+    }
+
+    .app-shell {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header.topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding-top: calc(12px + env(safe-area-inset-top));
+      padding-bottom: 12px;
+      padding-left: calc(20px + env(safe-area-inset-left));
+      padding-right: calc(20px + env(safe-area-inset-right));
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+    }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    .brand-title {
+      font-family: var(--font-serif);
+      font-size: 1.35rem; font-weight: 600; margin: 0;
+      letter-spacing: -0.01em;
+    }
+
+    .nav-tabs {
+      display: flex; gap: 6px;
+      background: var(--surface-alt);
+      padding: 4px; border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .nav-tab {
+      border: none; background: transparent; color: var(--ink-muted);
+      font-family: var(--font-sans); font-size: 0.88rem; font-weight: 600;
+      padding: 10px 16px; min-height: 44px; border-radius: 999px; cursor: pointer;
+      transition: all 160ms ease;
+    }
+    .nav-tab:active { transform: scale(0.97); }
+    .nav-tab.active {
+      background: var(--surface); color: var(--terracotta);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+
+    .icon-btn {
+      min-width: 44px; min-height: 44px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+      border-radius: 12px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 0.9rem; font-weight: 600; padding: 0 12px; gap: 6px;
+      transition: border-color 150ms ease, background 150ms ease, transform 120ms ease;
+    }
+    .icon-btn:hover { border-color: var(--terracotta); }
+    .icon-btn:active { transform: scale(0.96); }
+
+    main.content {
+      width: 100%; max-width: 960px;
+      margin: 0 auto;
+      padding-top: 20px;
+      padding-left: calc(16px + env(safe-area-inset-left));
+      padding-right: calc(16px + env(safe-area-inset-right));
+      padding-bottom: calc(48px + env(safe-area-inset-bottom));
+      flex: 1;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+    }
+    .card-soft { background: var(--surface-alt); }
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    h1, h2, h3, .serif { font-family: var(--font-serif); margin: 0; font-weight: 600; }
+    .muted { color: var(--ink-muted); font-size: 0.88rem; }
+    .small { font-size: 0.8rem; color: var(--ink-muted); }
+
+    .btn {
+      border: none; border-radius: 12px; padding: 10px 16px;
+      font-family: var(--font-sans); font-weight: 600; font-size: 0.88rem;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; transition: opacity 150ms ease, transform 120ms ease;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--terracotta); color: #FFFDF9; }
+    .btn-secondary { background: var(--surface-alt); color: var(--ink); border: 1px solid var(--border); }
+    .btn-ghost { background: transparent; color: var(--ink-muted); padding: 8px 10px; min-height: 44px; }
+    .btn-ghost:hover { color: var(--ink); background: var(--surface-alt); }
+    .btn-danger { background: var(--error); color: #FFFDF9; }
+    .btn-danger-outline { background: transparent; color: var(--error); border: 1px solid var(--error); }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+      background: var(--surface-alt); color: var(--ink-muted);
+    }
+    .badge-primary { background: var(--terracotta-soft); color: var(--terracotta); }
+    .badge-danger { background: var(--error-soft); color: var(--error); }
+
+    /* Date strip */
+    .date-strip {
+      display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 8px;
+    }
+    .day-pill {
+      border: none; background: transparent; color: var(--ink);
+      border-radius: 14px; padding: 8px 4px; min-height: 58px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      transition: transform 120ms ease;
+    }
+    .day-pill:active { transform: scale(0.95); }
+    .day-pill.today { background: var(--terracotta-soft); }
+    .day-pill.selected { background: var(--terracotta); color: #FFFDF9; }
+    .day-pill .dow { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.8; }
+    .day-pill .dom { font-family: var(--font-serif); font-size: 1.15rem; font-weight: 600; }
+    .day-pill .dot { width: 5px; height: 5px; border-radius: 50%; background: transparent; }
+    .day-pill.has-entry .dot { background: var(--sage); }
+    .day-pill.selected.has-entry .dot { background: #FFFDF9; }
+
+    /* Score card & slider */
+    .score-num {
+      font-family: var(--font-serif);
+      font-size: 2.35rem; font-weight: 600; line-height: 1;
+      min-width: 36px; text-align: right;
+    }
+    .accent-bar { width: 4px; height: 36px; border-radius: 4px; flex-shrink: 0; }
+    .dot-swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+    input[type="range"].score-slider {
+      width: 100%; height: 10px; border-radius: 999px;
+      accent-color: var(--terracotta); cursor: pointer; margin: 12px 0 6px;
+    }
+    .scale-row {
+      display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--ink-muted);
+    }
+
+    textarea, input[type="text"], input[type="date"] {
+      width: 100%; font-family: var(--font-sans); font-size: 16px;
+      background: var(--bg); color: var(--ink);
+      border: 1px solid var(--border-strong); border-radius: 12px;
+      padding: 10px 12px; outline: none;
+    }
+    textarea:focus, input[type="text"]:focus, input[type="date"]:focus {
+      border-color: var(--terracotta);
+    }
+
+    /* Swatches */
+    .swatch-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+    .swatch-btn {
+      width: 38px; height: 38px; border-radius: 50%; border: 2px solid transparent;
+      cursor: pointer; position: relative;
+    }
+    .swatch-btn.selected { border-color: var(--ink); transform: scale(1.08); }
+
+    /* Filter chips */
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--ink-muted);
+      border-radius: 999px; padding: 8px 14px; min-height: 38px; font-size: 0.82rem; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .chip.active {
+      background: var(--terracotta-soft); border-color: var(--terracotta); color: var(--ink);
+    }
+
+    /* Charts */
+    .chart-wrap { position: relative; width: 100%; }
+    .chart-canvas { width: 100%; height: 220px; display: block; touch-action: pan-y; cursor: crosshair; }
+    .spark-canvas { width: 100%; height: 76px; display: block; }
+    .callout {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      border-radius: 14px; padding: 10px 14px; margin-bottom: 10px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(25, 20, 17, 0.56);
+      display: flex; align-items: center; justify-content: center;
+      padding-top: calc(16px + env(safe-area-inset-top));
+      padding-bottom: calc(16px + env(safe-area-inset-bottom));
+      padding-left: calc(16px + env(safe-area-inset-left));
+      padding-right: calc(16px + env(safe-area-inset-right));
+    }
+    .modal-box {
+      width: 100%; max-width: 520px; max-height: 86dvh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; padding: 22px; box-shadow: 0 18px 48px rgba(0,0,0,0.35);
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      left: 50%; transform: translateX(-50%);
+      z-index: 80; background: var(--ink); color: var(--bg);
+      padding: 10px 18px; border-radius: 999px; font-size: 0.88rem; font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+      max-width: calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right));
+      text-align: center;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 720px) {
+      header.topbar { flex-wrap: wrap; }
+      .nav-tabs { order: 3; width: 100%; justify-content: space-between; }
+      .nav-tab { flex: 1; text-align: center; padding: 8px 10px; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icon.svg" alt="Samiksha emblem" />
+        <h1 class="brand-title">Samiksha web app</h1>
+      </div>
+      <nav class="nav-tabs" aria-label="Primary navigation">
+        <button class="nav-tab active" data-tab="checkin">Check-In</button>
+        <button class="nav-tab" data-tab="trends">Trends</button>
+        <button class="nav-tab" data-tab="categories">Categories</button>
+      </nav>
+      <div class="top-actions">
+        <button class="icon-btn" id="btn-install" style="display:none;" title="Install desktop app">Install App</button>
+        <button class="icon-btn" id="btn-backup" title="Backup & Settings">Backup</button>
+        <button class="icon-btn" id="btn-theme" title="Toggle warm dark mode">Dark</button>
+      </div>
+    </header>
+
+    <main class="content" id="main-root"></main>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast hidden"></div>
+  <input type="file" id="import-file-input" accept=".json,application/json" class="hidden" />
+
+  <script>
+  (() => {
+    'use strict';
+
+    const SWATCHES = [
+      { name: 'Terracotta', hex: '#B55D3C' },
+      { name: 'Antique Ochre', hex: '#C58B2A' },
+      { name: 'Dusty Plum', hex: '#7D556A' },
+      { name: 'Sage Olive', hex: '#56785E' },
+      { name: 'Burnt Sienna', hex: '#9E4A32' },
+      { name: 'Slate Teal', hex: '#476D73' },
+      { name: 'Warm Clay', hex: '#A66E54' },
+      { name: 'Deep Mulberry', hex: '#6A3E52' },
+      { name: 'Moss Umber', hex: '#6E744B' },
+      { name: 'Amber Ochre', hex: '#B57B24' }
+    ];
+
+    const CORE_CATEGORIES = [
+      { id: 'core_krodh', name: 'Krodh', reflectionCue: 'Anger & reactivity', colorHex: '#B55D3C', isCore: true, isArchived: false, isDeleted: false, deletedAtDate: null, sortOrder: 0, createdAtMillis: 0 },
+      { id: 'core_maan', name: 'Maan', reflectionCue: 'Pride & ego', colorHex: '#C58B2A', isCore: true, isArchived: false, isDeleted: false, deletedAtDate: null, sortOrder: 1, createdAtMillis: 1 },
+      { id: 'core_maya', name: 'Maya', reflectionCue: 'Deceit & attachment', colorHex: '#7D556A', isCore: true, isArchived: false, isDeleted: false, deletedAtDate: null, sortOrder: 2, createdAtMillis: 2 },
+      { id: 'core_lobh', name: 'Lobh', reflectionCue: 'Greed & craving', colorHex: '#56785E', isCore: true, isArchived: false, isDeleted: false, deletedAtDate: null, sortOrder: 3, createdAtMillis: 3 }
+    ];
+    const CORE_IDS = new Set(CORE_CATEGORIES.map(c => c.id));
+
+    // ---- Date Helpers (local YYYY-MM-DD, no future dates) ----
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    function toIso(date) { return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`; }
+    function parseIso(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      return new Date(y, (m || 1) - 1, d || 1);
+    }
+    function todayIso() { return toIso(new Date()); }
+    function addDays(iso, delta) {
+      const d = parseIso(iso);
+      d.setDate(d.getDate() + delta);
+      return toIso(d);
+    }
+    function rangeIsos(startIso, endIso) {
+      const out = [];
+      let cur = startIso;
+      while (cur <= endIso) { out.push(cur); cur = addDays(cur, 1); }
+      return out;
+    }
+    function formatFullDate(iso) {
+      return parseIso(iso).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+    }
+    function formatShortMonthDay(iso) {
+      return parseIso(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    }
+    function formatDow(iso) {
+      return parseIso(iso).toLocaleDateString(undefined, { weekday: 'short' });
+    }
+    function formatRange(startIso, endIso) {
+      const s = parseIso(startIso), e = parseIso(endIso);
+      const sM = s.toLocaleDateString(undefined, { month: 'short' });
+      const eM = e.toLocaleDateString(undefined, { month: 'short' });
+      if (s.getFullYear() === e.getFullYear() && s.getMonth() === e.getMonth()) {
+        return `${sM} ${s.getDate()} – ${e.getDate()}, ${e.getFullYear()}`;
+      }
+      if (s.getFullYear() === e.getFullYear()) {
+        return `${sM} ${s.getDate()} – ${eM} ${e.getDate()}, ${e.getFullYear()}`;
+      }
+      return `${sM} ${s.getDate()}, ${s.getFullYear()} – ${eM} ${e.getDate()}, ${e.getFullYear()}`;
+    }
+
+    // ---- Local Persistence (IndexedDB + localStorage mirror) ----
+    const LS_KEY = 'samiksha_journal_state_v1';
+    const IDB_NAME = 'SamikshaJournalDB';
+    const IDB_STORE = 'snapshot';
+
+    function openDb() {
+      return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) return reject(new Error('No IndexedDB'));
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+            req.result.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function loadStore() {
+      let data = null;
+      try {
+        const db = await openDb();
+        data = await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get('state');
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (_) {}
+
+      if (!data) {
+        try {
+          const raw = localStorage.getItem(LS_KEY);
+          if (raw) data = JSON.parse(raw);
+        } catch (_) {}
+      }
+
+      const normalized = {
+        warmDarkMode: Boolean(data && data.warmDarkMode),
+        categories: Array.isArray(data && data.categories) ? data.categories : [],
+        dailyScores: Array.isArray(data && data.dailyScores) ? data.dailyScores : [],
+        dailyNotes: Array.isArray(data && data.dailyNotes) ? data.dailyNotes : []
+      };
+
+      // Guarantee immutable core categories always exist
+      const byId = new Map(normalized.categories.map(c => [c.id, c]));
+      CORE_CATEGORIES.forEach(core => byId.set(core.id, { ...core }));
+      normalized.categories = Array.from(byId.values()).sort((a, b) =>
+        (b.isCore - a.isCore) || (a.sortOrder - b.sortOrder) || (a.createdAtMillis - b.createdAtMillis)
+      );
+      return normalized;
+    }
+
+    async function saveStore(store) {
+      try { localStorage.setItem(LS_KEY, JSON.stringify(store)); } catch (_) {}
+      try {
+        const db = await openDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(store, 'state');
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (_) {}
+    }
+
+    // ---- App State ----
+    const ui = {
+      tab: 'checkin',
+      selectedDate: todayIso(),
+      draftCheckInScores: new Map(),
+      draftNote: null,
+      periodType: 'week', // 'week' | 'month'
+      periodEnd: todayIso(),
+      hiddenChartIds: new Set(),
+      inspectedDayIdx: null
+    };
+    let store = { warmDarkMode: false, categories: [...CORE_CATEGORIES], dailyScores: [], dailyNotes: [] };
+    let deferredInstallPrompt = null;
+    let toastTimer = null;
+
+    function hasUnsavedCheckIn() {
+      for (const [catId, val] of ui.draftCheckInScores.entries()) {
+        if (getScore(catId, ui.selectedDate) !== val) return true;
+      }
+      return false;
+    }
+
+    function hasUnsavedNote() {
+      return ui.draftNote !== null && ui.draftNote !== getNote(ui.selectedDate);
+    }
+
+    function commitCheckInDraft(showMessage) {
+      let changed = false;
+      for (const [catId, val] of ui.draftCheckInScores.entries()) {
+        if (val === null) clearScore(catId, ui.selectedDate);
+        else setScore(catId, ui.selectedDate, val);
+        changed = true;
+      }
+      ui.draftCheckInScores.clear();
+      if (showMessage) {
+        showToast(`Check-in saved for ${formatShortMonthDay(ui.selectedDate)}`);
+      }
+      return changed;
+    }
+
+    function commitNoteDraft(showMessage) {
+      if (ui.draftNote !== null) {
+        saveNote(ui.selectedDate, ui.draftNote);
+        ui.draftNote = null;
+      }
+      if (showMessage) {
+        showToast(`Reflection saved for ${formatShortMonthDay(ui.selectedDate)}`);
+      }
+    }
+
+    function switchSelectedDate(newIso) {
+      const today = todayIso();
+      const target = newIso > today ? today : newIso;
+      if (target === ui.selectedDate) return;
+      commitCheckInDraft(false);
+      commitNoteDraft(false);
+      ui.selectedDate = target;
+      ui.draftCheckInScores.clear();
+      ui.draftNote = null;
+      render();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast-root');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function applyTheme() {
+      document.documentElement.setAttribute('data-theme', store.warmDarkMode ? 'dark' : 'light');
+      const btn = document.getElementById('btn-theme');
+      btn.textContent = store.warmDarkMode ? 'Light' : 'Dark';
+      const metaTheme = document.getElementById('meta-theme-color');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', store.warmDarkMode ? '#191411' : '#FAF6F0');
+      }
+    }
+
+    function el(tag, attrs = {}, children = []) {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === 'class') node.className = v;
+        else if (k === 'text') node.textContent = v;
+        else if (k === 'style') Object.assign(node.style, v);
+        else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+        else if (v !== null && v !== undefined && v !== false) node.setAttribute(k, v === true ? '' : String(v));
+      }
+      for (const c of (Array.isArray(children) ? children : [children])) {
+        if (c === null || c === undefined || c === false) continue;
+        node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+      }
+      return node;
+    }
+
+    function loggedDaysCount(catId) {
+      return new Set(store.dailyScores.filter(s => s.categoryId === catId).map(s => s.dateIso)).size;
+    }
+
+    function getScore(catId, dateIso) {
+      const row = store.dailyScores.find(s => s.categoryId === catId && s.dateIso === dateIso);
+      return row ? row.score : null;
+    }
+
+    function setScore(catId, dateIso, score) {
+      const clamped = Math.max(1, Math.min(10, Math.round(score)));
+      const idx = store.dailyScores.findIndex(s => s.categoryId === catId && s.dateIso === dateIso);
+      const entry = { categoryId: catId, dateIso, score: clamped, updatedAtMillis: Date.now() };
+      if (idx >= 0) store.dailyScores[idx] = entry;
+      else store.dailyScores.push(entry);
+      saveStore(store);
+    }
+
+    function clearScore(catId, dateIso) {
+      store.dailyScores = store.dailyScores.filter(s => !(s.categoryId === catId && s.dateIso === dateIso));
+      saveStore(store);
+    }
+
+    function getNote(dateIso) {
+      const row = store.dailyNotes.find(n => n.dateIso === dateIso);
+      return row ? row.note : '';
+    }
+
+    function saveNote(dateIso, text) {
+      const trimmed = text.trim();
+      store.dailyNotes = store.dailyNotes.filter(n => n.dateIso !== dateIso);
+      if (trimmed.length > 0) {
+        store.dailyNotes.push({ dateIso, note: text, updatedAtMillis: Date.now() });
+      }
+      saveStore(store);
+    }
+
+    // ---- Smart Deletion & History Control ----
+    function deleteCustomCategory(catId, alsoRemoveHistory) {
+      const cat = store.categories.find(c => c.id === catId);
+      if (!cat || cat.isCore) return;
+      const days = loggedDaysCount(catId);
+      if (days <= 1 || alsoRemoveHistory) {
+        store.categories = store.categories.filter(c => c.id !== catId);
+        store.dailyScores = store.dailyScores.filter(s => s.categoryId !== catId);
+        showToast(`Deleted "${cat.name}" and removed its data`);
+      } else {
+        cat.isDeleted = true;
+        cat.isArchived = false;
+        cat.deletedAtDate = todayIso();
+        showToast(`Deleted "${cat.name}" (past history kept)`);
+      }
+      saveStore(store);
+      render();
+    }
+
+    function clearCategoryHistory(catId) {
+      const cat = store.categories.find(c => c.id === catId);
+      if (!cat || cat.isCore) return;
+      store.dailyScores = store.dailyScores.filter(s => s.categoryId !== catId);
+      if (cat.isDeleted) {
+        store.categories = store.categories.filter(c => c.id !== catId);
+        showToast(`Cleared history and removed "${cat.name}"`);
+      } else {
+        showToast(`Cleared historical data for "${cat.name}"`);
+      }
+      saveStore(store);
+      render();
+    }
+
+    // ---- Export & Validated Merge Import (100% compatible with Samiksha Android) ----
+    function exportBackupJson() {
+      commitCheckInDraft(false);
+      commitNoteDraft(false);
+      const payload = {
+        app: 'Samiksha',
+        schemaVersion: 1,
+        exportedAtMillis: Date.now(),
+        preferences: { warmDarkMode: store.warmDarkMode },
+        categories: store.categories,
+        dailyScores: store.dailyScores,
+        dailyNotes: store.dailyNotes
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `samiksha-backup-${todayIso()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Backup exported to JSON file');
+    }
+
+    function validateBackupJson(rawText) {
+      if (!rawText || !rawText.trim()) return { error: 'The selected file is empty.' };
+      if (rawText.length > 5 * 1024 * 1024) return { error: 'Backup file exceeds the 5 MB safety limit.' };
+      let parsed;
+      try { parsed = JSON.parse(rawText); } catch (_) { return { error: 'This file is not valid JSON.' }; }
+      if (!parsed || typeof parsed !== 'object' || parsed.app !== 'Samiksha') {
+        return { error: 'This file is not a Samiksha backup.' };
+      }
+      if (parsed.schemaVersion !== 1) {
+        return { error: `Unsupported backup version (${parsed.schemaVersion}).` };
+      }
+
+      const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+      const hexRe = /^#[0-9A-Fa-f]{6}$/;
+      const validIds = new Set(CORE_IDS);
+      const customCats = [];
+
+      if (Array.isArray(parsed.categories)) {
+        parsed.categories.forEach((c, idx) => {
+          if (!c || typeof c !== 'object') return;
+          const id = String(c.id || '').trim();
+          if (!id || id.length > 100) return;
+          if (CORE_IDS.has(id) || c.isCore === true) { validIds.add(id); return; }
+          const name = String(c.name || '').trim().slice(0, 80);
+          if (!name) return;
+          const cue = String(c.reflectionCue || '').trim().slice(0, 240);
+          const hex = hexRe.test(String(c.colorHex || '')) ? String(c.colorHex) : '#B55D3C';
+          const isDeleted = Boolean(c.isDeleted);
+          const delDate = isDeleted && isoRe.test(String(c.deletedAtDate || '')) ? String(c.deletedAtDate) : null;
+          customCats.push({
+            id, name, reflectionCue: cue, colorHex: hex, isCore: false,
+            isArchived: isDeleted ? false : Boolean(c.isArchived),
+            isDeleted, deletedAtDate: delDate,
+            sortOrder: Math.max(4, Number(c.sortOrder) || (4 + idx)),
+            createdAtMillis: Number(c.createdAtMillis) || Date.now()
+          });
+          validIds.add(id);
+        });
+      }
+
+      const scores = [];
+      if (Array.isArray(parsed.dailyScores)) {
+        parsed.dailyScores.forEach(s => {
+          if (!s || typeof s !== 'object') return;
+          const cid = String(s.categoryId || '').trim();
+          const d = String(s.dateIso || '').trim();
+          const val = Math.round(Number(s.score));
+          if (!validIds.has(cid) || !isoRe.test(d) || !(val >= 1 && val <= 10)) return;
+          scores.push({ categoryId: cid, dateIso: d, score: val, updatedAtMillis: Number(s.updatedAtMillis) || Date.now() });
+        });
+      }
+
+      const notes = [];
+      if (Array.isArray(parsed.dailyNotes)) {
+        parsed.dailyNotes.forEach(n => {
+          if (!n || typeof n !== 'object') return;
+          const d = String(n.dateIso || '').trim();
+          const txt = String(n.note || '').slice(0, 10000);
+          if (!isoRe.test(d) || !txt.trim()) return;
+          notes.push({ dateIso: d, note: txt, updatedAtMillis: Number(n.updatedAtMillis) || Date.now() });
+        });
+      }
+
+      const warmDarkMode = parsed.preferences && typeof parsed.preferences.warmDarkMode === 'boolean'
+        ? parsed.preferences.warmDarkMode : null;
+
+      return { payload: { categories: customCats, dailyScores: scores, dailyNotes: notes, warmDarkMode } };
+    }
+
+    function mergeBackup(payload, applyThemePref) {
+      const existingById = new Map(store.categories.map(c => [c.id, c]));
+      const existingByLower = new Map(
+        store.categories.filter(c => !c.isCore && !c.isDeleted).map(c => [c.name.trim().toLowerCase(), c])
+      );
+      const remap = new Map();
+      let nextSort = Math.max(3, ...store.categories.map(c => c.sortOrder || 0)) + 1;
+      let catsAdded = 0, scoresMerged = 0, notesMerged = 0;
+
+      for (const inc of payload.categories) {
+        if (existingById.has(inc.id)) { remap.set(inc.id, inc.id); continue; }
+        const sameName = !inc.isDeleted ? existingByLower.get(inc.name.trim().toLowerCase()) : null;
+        if (sameName) {
+          remap.set(inc.id, sameName.id);
+        } else {
+          const toAdd = { ...inc, isCore: false, sortOrder: nextSort++ };
+          store.categories.push(toAdd);
+          existingById.set(toAdd.id, toAdd);
+          remap.set(inc.id, toAdd.id);
+          catsAdded++;
+        }
+      }
+
+      const scoreMap = new Map(store.dailyScores.map(s => [`${s.categoryId}|${s.dateIso}`, s]));
+      for (const inc of payload.dailyScores) {
+        const cid = remap.get(inc.categoryId) || inc.categoryId;
+        if (!existingById.has(cid)) continue;
+        const key = `${cid}|${inc.dateIso}`;
+        const cur = scoreMap.get(key);
+        if (!cur || inc.updatedAtMillis > cur.updatedAtMillis) {
+          scoreMap.set(key, { ...inc, categoryId: cid });
+          scoresMerged++;
+        }
+      }
+      store.dailyScores = Array.from(scoreMap.values());
+
+      const noteMap = new Map(store.dailyNotes.map(n => [n.dateIso, n]));
+      for (const inc of payload.dailyNotes) {
+        const cur = noteMap.get(inc.dateIso);
+        if (!cur || !cur.note.trim() || inc.updatedAtMillis > cur.updatedAtMillis) {
+          noteMap.set(inc.dateIso, inc);
+          notesMerged++;
+        }
+      }
+      store.dailyNotes = Array.from(noteMap.values());
+
+      if (applyThemePref && payload.warmDarkMode !== null) {
+        store.warmDarkMode = payload.warmDarkMode;
+        applyTheme();
+      }
+      saveStore(store);
+      showToast(`Merged ${catsAdded} categories, ${scoresMerged} scores, ${notesMerged} notes`);
+      render();
+    }
+
+    // ---- Modal Helpers ----
+    function closeModal() { document.getElementById('modal-root').replaceChildren(); }
+    function showModal(contentNode) {
+      const root = document.getElementById('modal-root');
+      root.replaceChildren(
+        el('div', { class: 'modal-backdrop', onClick: (e) => { if (e.target === e.currentTarget) closeModal(); } }, [
+          el('div', { class: 'modal-box stack' }, [contentNode])
+        ])
+      );
+    }
+
+    function openCategoryEditor(editingCat) {
+      let selectedHex = editingCat ? editingCat.colorHex : SWATCHES[0].hex;
+      const nameInput = el('input', { type: 'text', value: editingCat ? editingCat.name : '', placeholder: 'e.g. Impatience, Distraction, Envy' });
+      const cueInput = el('input', { type: 'text', value: editingCat ? editingCat.reflectionCue : '', placeholder: 'e.g. Rushing or restless urgency' });
+      const errNode = el('div', { class: 'small', style: { color: 'var(--error)', display: 'none' }, text: 'Please enter a category name.' });
+
+      const swatchWrap = el('div', { class: 'swatch-grid' });
+      function drawSwatches() {
+        swatchWrap.replaceChildren(...SWATCHES.map(sw => el('button', {
+          type: 'button',
+          class: `swatch-btn ${sw.hex.toLowerCase() === selectedHex.toLowerCase() ? 'selected' : ''}`,
+          style: { background: sw.hex },
+          title: sw.name,
+          onClick: () => { selectedHex = sw.hex; drawSwatches(); }
+        })));
+      }
+      drawSwatches();
+
+      showModal(el('div', { class: 'stack' }, [
+        el('h2', { text: editingCat ? 'Edit Custom Category' : 'New Custom Category' }),
+        el('div', { class: 'stack', style: { gap: '6px' } }, [
+          el('label', { class: 'small', text: 'Category Name' }), nameInput, errNode
+        ]),
+        el('div', { class: 'stack', style: { gap: '6px' } }, [
+          el('label', { class: 'small', text: 'Reflection Cue (optional)' }), cueInput
+        ]),
+        el('div', { class: 'stack', style: { gap: '8px' } }, [
+          el('label', { class: 'small', text: 'Ink Color Swatch' }), swatchWrap
+        ]),
+        el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '6px' } }, [
+          el('button', { class: 'btn btn-secondary', text: 'Cancel', onClick: closeModal }),
+          el('button', { class: 'btn btn-primary', text: editingCat ? 'Save' : 'Create', onClick: () => {
+            const name = nameInput.value.trim();
+            if (!name) { errNode.style.display = 'block'; return; }
+            if (editingCat) {
+              editingCat.name = name;
+              editingCat.reflectionCue = cueInput.value.trim();
+              editingCat.colorHex = selectedHex;
+              showToast(`Updated "${name}"`);
+            } else {
+              const nextSort = Math.max(3, ...store.categories.map(c => c.sortOrder || 0)) + 1;
+              store.categories.push({
+                id: 'custom_' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '_' + Math.random().toString(36).slice(2)),
+                name, reflectionCue: cueInput.value.trim(), colorHex: selectedHex,
+                isCore: false, isArchived: false, isDeleted: false, deletedAtDate: null,
+                sortOrder: nextSort, createdAtMillis: Date.now()
+              });
+              showToast(`Added "${name}"`);
+            }
+            saveStore(store);
+            closeModal();
+            render();
+          }})
+        ])
+      ]));
+      setTimeout(() => nameInput.focus(), 30);
+    }
+
+    function openSmartDeleteDialog(cat) {
+      const days = loggedDaysCount(cat.id);
+      const multi = days > 1;
+      const checkbox = el('input', { type: 'checkbox' });
+      const bodyText = multi
+        ? `This category has entries on ${days} days. By default, it will stop appearing in Daily Check-In and future trends from today onward while preserving its past trend history.`
+        : `This category has ${days} day logged (1 day or fewer), so deleting it will remove the category and its logged data completely.`;
+
+      showModal(el('div', { class: 'stack' }, [
+        el('h2', { text: `Delete "${cat.name}"?` }),
+        el('p', { class: 'muted', style: { margin: '0' }, text: bodyText }),
+        multi && el('label', { class: 'row card card-soft', style: { padding: '12px', cursor: 'pointer', boxShadow: 'none' } }, [
+          checkbox,
+          el('span', { text: 'Also remove all historical data for this category', style: { fontSize: '0.9rem' } })
+        ]),
+        el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, [
+          el('button', { class: 'btn btn-secondary', text: 'Cancel', onClick: closeModal }),
+          el('button', { class: 'btn btn-danger', text: 'Delete', onClick: () => {
+            closeModal();
+            deleteCustomCategory(cat.id, multi ? checkbox.checked : true);
+          }})
+        ])
+      ]));
+    }
+
+    function openClearHistoryDialog(cat) {
+      const days = loggedDaysCount(cat.id);
+      const msg = cat.isDeleted
+        ? `This will permanently erase all ${days} logged score(s) for "${cat.name}" and remove it from Deleted (History Kept).`
+        : `This will permanently erase all ${days} logged score(s) for "${cat.name}". The category itself will remain available.`;
+
+      showModal(el('div', { class: 'stack' }, [
+        el('h2', { text: 'Remove Historical Data?' }),
+        el('p', { class: 'muted', style: { margin: '0' }, text: msg }),
+        el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, [
+          el('button', { class: 'btn btn-secondary', text: 'Cancel', onClick: closeModal }),
+          el('button', { class: 'btn btn-danger', text: 'Clear History', onClick: () => {
+            closeModal();
+            clearCategoryHistory(cat.id);
+          }})
+        ])
+      ]));
+    }
+
+    function openBackupModal() {
+      showModal(el('div', { class: 'stack' }, [
+        el('div', { class: 'row-between' }, [
+          el('h2', { text: 'Settings & Local Backup' }),
+          el('button', { class: 'btn btn-ghost', text: 'Close', onClick: closeModal })
+        ]),
+        el('div', { class: 'card card-soft', style: { boxShadow: 'none', padding: '14px' } }, [
+          el('div', { style: { fontWeight: '600', fontSize: '0.9rem' }, text: 'Stored 100% locally in your browser · No sign-in required' }),
+          el('div', { class: 'small', text: `${store.categories.length} categories · ${store.dailyScores.length} scores · ${store.dailyNotes.length} reflections` })
+        ]),
+        el('div', { class: 'card', style: { boxShadow: 'none' } }, [
+          el('div', { class: 'stack', style: { gap: '8px' } }, [
+            el('strong', { text: 'Export Backup (JSON)' }),
+            el('div', { class: 'small', text: 'Save all categories, daily scores, reflections, and theme preferences into a portable JSON file (compatible with Samiksha Android & Desktop).' }),
+            el('button', { class: 'btn btn-primary', text: 'Export JSON File', onClick: () => { exportBackupJson(); closeModal(); } })
+          ])
+        ]),
+        el('div', { class: 'card', style: { boxShadow: 'none' } }, [
+          el('div', { class: 'stack', style: { gap: '8px' } }, [
+            el('strong', { text: 'Import & Merge Backup (JSON)' }),
+            el('div', { class: 'small', text: 'Select a previously exported Samiksha JSON backup to validate and safely merge with your existing entries.' }),
+            el('button', { class: 'btn btn-secondary', text: 'Choose JSON File to Merge', onClick: () => {
+              closeModal();
+              const input = document.getElementById('import-file-input');
+              input.value = '';
+              input.click();
+            }})
+          ])
+        ])
+      ]));
+    }
+
+    function openImportConfirmModal(payload) {
+      const themeCb = el('input', { type: 'checkbox' });
+      showModal(el('div', { class: 'stack' }, [
+        el('h2', { text: 'Merge Backup File?' }),
+        el('p', { class: 'muted', style: { margin: '0' }, text: `Validated Samiksha backup containing ${payload.categories.length} custom categories, ${payload.dailyScores.length} logged scores, and ${payload.dailyNotes.length} reflections. Existing entries will be preserved and newer records merged safely.` }),
+        payload.warmDarkMode !== null && el('label', { class: 'row card card-soft', style: { padding: '12px', cursor: 'pointer', boxShadow: 'none' } }, [
+          themeCb,
+          el('span', { text: 'Also apply saved theme preference from backup', style: { fontSize: '0.9rem' } })
+        ]),
+        el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, [
+          el('button', { class: 'btn btn-secondary', text: 'Cancel', onClick: closeModal }),
+          el('button', { class: 'btn btn-primary', text: 'Merge Backup', onClick: () => {
+            closeModal();
+            mergeBackup(payload, themeCb.checked);
+          }})
+        ])
+      ]));
+    }
+
+    // ---- Rendering: Daily Check-In ----
+    function renderCheckIn(root) {
+      const today = todayIso();
+      if (ui.selectedDate > today) ui.selectedDate = today;
+      const activeCats = store.categories.filter(c => !c.isArchived && !c.isDeleted);
+      const effectiveScore = (catId) => ui.draftCheckInScores.has(catId)
+        ? ui.draftCheckInScores.get(catId)
+        : getScore(catId, ui.selectedDate);
+      const loggedTodayCount = activeCats.filter(c => effectiveScore(c.id) !== null).length;
+
+      const dateInput = el('input', {
+        type: 'date', value: ui.selectedDate, max: today,
+        style: { width: 'auto', padding: '7px 10px' },
+        onChange: (e) => {
+          const v = e.target.value;
+          if (v && v <= today) switchSelectedDate(v);
+        }
+      });
+
+      const heroCard = el('div', { class: 'card stack', style: { gap: '12px' } }, [
+        el('div', { class: 'row-between' }, [
+          el('span', { class: 'badge badge-primary', text: ui.selectedDate === today ? 'Today' : formatShortMonthDay(ui.selectedDate) }),
+          el('div', { class: 'row' }, [
+            ui.selectedDate !== today && el('button', { class: 'btn btn-secondary', style: { padding: '6px 12px', minHeight: '36px' }, text: 'Jump to Today', onClick: () => switchSelectedDate(today) }),
+            dateInput
+          ])
+        ]),
+        el('div', {}, [
+          el('h2', { style: { fontSize: '1.65rem' }, text: formatFullDate(ui.selectedDate) }),
+          el('div', { class: 'small', text: `${loggedTodayCount} of ${activeCats.length} categories logged` })
+        ])
+      ]);
+
+      // 7-day strip (never future)
+      const stripEnd = ui.selectedDate >= addDays(today, -6) ? today : (addDays(ui.selectedDate, 3) > today ? today : addDays(ui.selectedDate, 3));
+      const stripDays = rangeIsos(addDays(stripEnd, -6), stripEnd);
+      const datesWithData = new Set([
+        ...store.dailyScores.map(s => s.dateIso),
+        ...store.dailyNotes.filter(n => n.note.trim()).map(n => n.dateIso)
+      ]);
+
+      const strip = el('div', { class: 'date-strip' }, stripDays.map(d => el('button', {
+        class: `day-pill ${d === ui.selectedDate ? 'selected' : ''} ${d === today ? 'today' : ''} ${datesWithData.has(d) ? 'has-entry' : ''}`,
+        onClick: () => switchSelectedDate(d)
+      }, [
+        el('span', { class: 'dow', text: formatDow(d) }),
+        el('span', { class: 'dom', text: String(parseIso(d).getDate()) }),
+        el('span', { class: 'dot' })
+      ])));
+
+      // Category check-in cards
+      const cardsGrid = el('div', { class: 'grid-2' }, activeCats.map(cat => {
+        const currentScore = effectiveScore(cat.id);
+        const readout = el('div', {
+          class: 'score-num',
+          style: { color: currentScore !== null ? cat.colorHex : 'var(--border-strong)' },
+          text: currentScore !== null ? String(currentScore) : '—'
+        });
+
+        const clearBtn = el('button', {
+          class: `btn btn-ghost ${currentScore === null ? 'hidden' : ''}`,
+          text: 'Clear',
+          onClick: () => { ui.draftCheckInScores.set(cat.id, null); render(); }
+        });
+
+        const slider = el('input', {
+          type: 'range', min: '1', max: '10', step: '1',
+          value: String(currentScore !== null ? currentScore : 5),
+          class: 'score-slider',
+          style: { accentColor: cat.colorHex },
+          onInput: (e) => {
+            const v = Number(e.target.value);
+            readout.textContent = String(v);
+            readout.style.color = cat.colorHex;
+          },
+          onChange: (e) => {
+            ui.draftCheckInScores.set(cat.id, Number(e.target.value));
+            render();
+          }
+        });
+
+        return el('div', { class: 'card stack', style: { gap: '8px' } }, [
+          el('div', { class: 'row-between', style: { alignItems: 'flex-start' } }, [
+            el('div', { class: 'row', style: { alignItems: 'center', flex: '1', flexWrap: 'nowrap' } }, [
+              el('div', { class: 'accent-bar', style: { background: cat.colorHex } }),
+              el('div', {}, [
+                el('h3', { style: { fontSize: '1.2rem' }, text: cat.name }),
+                cat.reflectionCue && el('div', { class: 'small', text: cat.reflectionCue })
+              ])
+            ]),
+            el('div', { class: 'row', style: { flexWrap: 'nowrap' } }, [clearBtn, readout])
+          ]),
+          slider,
+          el('div', { class: 'scale-row' }, [
+            el('span', { text: '1 · Quiet' }),
+            el('span', { text: currentScore === null ? 'Slide to log (1–10)' : '5 · Present' }),
+            el('span', { text: '10 · Intense' })
+          ])
+        ]);
+      }));
+
+      // Save Check-In Bar
+      const checkInDirty = hasUnsavedCheckIn();
+      const saveCheckInBar = el('div', {
+        class: 'card row-between',
+        style: { borderColor: checkInDirty ? 'var(--terracotta)' : 'var(--border)' }
+      }, [
+        el('div', {}, [
+          el('div', {
+            style: { fontWeight: '600', fontSize: '0.9rem', color: checkInDirty ? 'var(--terracotta)' : 'var(--sage)' },
+            text: checkInDirty ? 'Unsaved changes' : 'Saved locally'
+          }),
+          el('div', { class: 'small', text: `${loggedTodayCount} of ${activeCats.length} logged · Auto-saves when switching days` })
+        ]),
+        el('button', {
+          class: `btn ${checkInDirty ? 'btn-primary' : 'btn-secondary'}`,
+          text: 'Save Check-In',
+          onClick: () => { commitCheckInDraft(true); render(); }
+        })
+      ]);
+
+      // Other — Add Custom Category card
+      const otherCard = el('div', { class: 'card card-soft stack', style: { gap: '10px', borderStyle: 'dashed' } }, [
+        el('h3', { style: { fontSize: '1.2rem' }, text: 'Other — Add Custom Category' }),
+        el('p', { class: 'muted', style: { margin: '0' }, text: 'Track another personal pattern, habit, or emotional cue alongside the four locked core reflections.' }),
+        el('div', {}, [
+          el('button', { class: 'btn btn-primary', text: '+ Add Custom Category', onClick: () => openCategoryEditor(null) })
+        ])
+      ]);
+
+      // Daily Reflection Note with explicit Save Reflection button
+      const currentNoteText = ui.draftNote !== null ? ui.draftNote : getNote(ui.selectedDate);
+      const noteDirty = hasUnsavedNote();
+      const savedBadge = el('span', {
+        class: 'small',
+        style: { color: noteDirty ? 'var(--terracotta)' : 'var(--sage)', fontWeight: '600' },
+        text: noteDirty ? 'Unsaved changes' : 'Saved locally'
+      });
+      const saveReflectionBtn = el('button', {
+        class: `btn ${noteDirty ? 'btn-primary' : 'btn-secondary'}`,
+        text: 'Save Reflection',
+        onClick: () => {
+          ui.draftNote = textarea.value;
+          commitNoteDraft(true);
+          render();
+        }
+      });
+      const textarea = el('textarea', {
+        rows: '3',
+        placeholder: 'What stirred beneath the surface today? Capture a brief observation…',
+        onInput: (e) => {
+          ui.draftNote = e.target.value;
+          const dirty = hasUnsavedNote();
+          savedBadge.textContent = dirty ? 'Unsaved changes' : 'Saved locally';
+          savedBadge.style.color = dirty ? 'var(--terracotta)' : 'var(--sage)';
+          saveReflectionBtn.className = `btn ${dirty ? 'btn-primary' : 'btn-secondary'}`;
+        }
+      });
+      textarea.value = currentNoteText;
+
+      const noteCard = el('div', {
+        class: 'card stack',
+        style: { gap: '10px', borderColor: noteDirty ? 'var(--terracotta)' : 'var(--border)' }
+      }, [
+        el('div', { class: 'row-between' }, [
+          el('div', {}, [
+            el('h3', { style: { fontSize: '1.2rem' }, text: 'Daily Reflection' }),
+            el('div', { class: 'small', text: 'Optional journal note for this date' })
+          ]),
+          savedBadge
+        ]),
+        textarea,
+        el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, [saveReflectionBtn])
+      ]);
+
+      root.replaceChildren(el('div', { class: 'stack' }, [heroCard, strip, cardsGrid, saveCheckInBar, otherCard, noteCard]));
+    }
+
+    // ---- Trends Analytics & Rendering ----
+    function computeTrends() {
+      const today = todayIso();
+      if (ui.periodEnd > today) ui.periodEnd = today;
+      const days = ui.periodType === 'week' ? 7 : 30;
+      const periodStart = addDays(ui.periodEnd, -(days - 1));
+      const periodDates = rangeIsos(periodStart, ui.periodEnd);
+      const periodSet = new Set(periodDates);
+
+      const prevEnd = addDays(periodStart, -1);
+      const prevStart = addDays(prevEnd, -(days - 1));
+      const prevSet = new Set(rangeIsos(prevStart, prevEnd));
+
+      const notesByDate = new Map(store.dailyNotes.map(n => [n.dateIso, n.note]));
+      const catTrends = [];
+
+      for (const cat of store.categories) {
+        const allCatScores = store.dailyScores.filter(s => s.categoryId === cat.id);
+        const byDate = new Map(allCatScores.map(s => [s.dateIso, s.score]));
+        const periodScores = allCatScores.filter(s => periodSet.has(s.dateIso));
+        const prevScores = allCatScores.filter(s => prevSet.has(s.dateIso));
+
+        let visible = false;
+        if (!cat.isArchived && !cat.isDeleted) visible = true;
+        else if (cat.isArchived && !cat.isDeleted) visible = periodScores.length > 0;
+        else if (cat.isDeleted) visible = Boolean(cat.deletedAtDate && periodStart < cat.deletedAtDate && periodScores.length > 0);
+        if (!visible) continue;
+
+        const nums = periodScores.map(s => s.score);
+        const avg = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+        const min = nums.length ? Math.min(...nums) : null;
+        const max = nums.length ? Math.max(...nums) : null;
+
+        let delta = null;
+        if (avg !== null && prevScores.length > 0) {
+          const prevAvg = prevScores.reduce((a, b) => a + b.score, 0) / prevScores.length;
+          delta = avg - prevAvg;
+        } else if (periodScores.length >= 2) {
+          const sorted = [...periodScores].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+          delta = sorted[sorted.length - 1].score - sorted[0].score;
+        }
+
+        const points = periodDates.map(d => ({ dateIso: d, score: byDate.has(d) ? byDate.get(d) : null }));
+        const periodEntries = [...periodScores].sort((a, b) => b.dateIso.localeCompare(a.dateIso))
+          .map(s => ({ dateIso: s.dateIso, score: s.score, note: notesByDate.get(s.dateIso) || '' }));
+        const allEntries = [...allCatScores].sort((a, b) => b.dateIso.localeCompare(a.dateIso))
+          .map(s => ({ dateIso: s.dateIso, score: s.score, note: notesByDate.get(s.dateIso) || '' }));
+
+        catTrends.push({ cat, points, avg, min, max, delta, periodEntries, allEntries });
+      }
+
+      const visibleIds = new Set(catTrends.map(t => t.cat.id));
+      const periodAllScores = store.dailyScores.filter(s => periodSet.has(s.dateIso) && visibleIds.has(s.categoryId));
+      const daysLogged = new Set(periodAllScores.map(s => s.dateIso)).size;
+      const periodAvg = periodAllScores.length ? periodAllScores.reduce((a, b) => a + b.score, 0) / periodAllScores.length : null;
+
+      let largestShift = null;
+      for (const t of catTrends) {
+        if (t.delta !== null && Math.abs(t.delta) > 0.001) {
+          if (!largestShift || Math.abs(t.delta) > Math.abs(largestShift.delta)) {
+            largestShift = { name: t.cat.name, colorHex: t.cat.colorHex, delta: t.delta };
+          }
+        }
+      }
+
+      return { periodStart, periodEnd: ui.periodEnd, days, periodDates, canGoNext: ui.periodEnd < today, daysLogged, periodAvg, largestShift, catTrends };
+    }
+
+    function fmtSigned(v) {
+      if (v === null || v === undefined) return '—';
+      const s = v > 0.05 ? '+' : v < -0.05 ? '−' : '';
+      return `${s}${Math.abs(v).toFixed(1)}`;
+    }
+
+    function drawSparkline(canvas, points, colorHex) {
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth || 300, h = canvas.clientHeight || 76;
+      canvas.width = w * dpr; canvas.height = h * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const padX = 8, padY = 10;
+      const uw = Math.max(1, w - padX * 2), uh = Math.max(1, h - padY * 2);
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--border').trim();
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(padX, h - padY); ctx.lineTo(w - padX, h - padY); ctx.stroke();
+
+      const coords = [];
+      points.forEach((p, idx) => {
+        if (p.score !== null) {
+          const x = points.length <= 1 ? padX + uw / 2 : padX + (idx / (points.length - 1)) * uw;
+          const y = padY + uh * (1 - (p.score - 1) / 9);
+          coords.push({ x, y });
+        }
+      });
+      if (!coords.length) return;
+
+      if (coords.length >= 2) {
+        const grad = ctx.createLinearGradient(0, padY, 0, h - padY);
+        grad.addColorStop(0, colorHex + '40');
+        grad.addColorStop(1, colorHex + '00');
+
+        ctx.beginPath();
+        ctx.moveTo(coords[0].x, coords[0].y);
+        for (let i = 1; i < coords.length; i++) {
+          const midX = (coords[i - 1].x + coords[i].x) / 2;
+          ctx.bezierCurveTo(midX, coords[i - 1].y, midX, coords[i].y, coords[i].x, coords[i].y);
+        }
+        ctx.lineTo(coords[coords.length - 1].x, h - padY);
+        ctx.lineTo(coords[0].x, h - padY);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(coords[0].x, coords[0].y);
+        for (let i = 1; i < coords.length; i++) {
+          const midX = (coords[i - 1].x + coords[i].x) / 2;
+          ctx.bezierCurveTo(midX, coords[i - 1].y, midX, coords[i].y, coords[i].x, coords[i].y);
+        }
+        ctx.strokeStyle = colorHex; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.stroke();
+      }
+
+      if (points.length <= 10 || coords.length === 1) {
+        coords.forEach(c => {
+          ctx.beginPath(); ctx.arc(c.x, c.y, 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = colorHex; ctx.fill();
+        });
+      }
+    }
+
+    function openHistoryModal(trend, rangeLabel) {
+      const entries = trend.periodEntries.length ? trend.periodEntries : trend.allEntries;
+      const canvas = el('canvas', { class: 'spark-canvas', style: { height: '104px' } });
+      const list = entries.length
+        ? el('div', { class: 'stack', style: { gap: '8px', maxHeight: '240px', overflowY: 'auto' } }, entries.map(en =>
+            el('div', { class: 'card card-soft row-between', style: { padding: '10px 14px', boxShadow: 'none' } }, [
+              el('div', { style: { flex: '1' } }, [
+                el('div', { style: { fontWeight: '600', fontSize: '0.88rem' }, text: formatFullDate(en.dateIso) }),
+                en.note && el('div', { class: 'small', text: en.note })
+              ]),
+              el('div', { class: 'serif', style: { fontSize: '1.5rem', color: trend.cat.colorHex }, text: String(en.score) })
+            ])
+          ))
+        : el('div', { class: 'muted', text: 'No logged scores yet for this category.' });
+
+      showModal(el('div', { class: 'stack' }, [
+        el('div', { class: 'row-between' }, [
+          el('div', { class: 'row' }, [
+            el('span', { class: 'dot-swatch', style: { background: trend.cat.colorHex } }),
+            el('h2', { text: trend.cat.name })
+          ]),
+          el('button', { class: 'btn btn-ghost', text: 'Close', onClick: closeModal })
+        ]),
+        trend.cat.reflectionCue && el('div', { class: 'small', text: trend.cat.reflectionCue }),
+        el('div', { class: 'card card-soft stack', style: { padding: '14px', boxShadow: 'none', gap: '10px' } }, [
+          el('div', { class: 'small', text: rangeLabel }),
+          canvas,
+          el('div', { class: 'row-between' }, [
+            el('div', {}, [el('div', { class: 'small', text: 'Avg' }), el('div', { class: 'serif', style: { fontSize: '1.25rem' }, text: trend.avg !== null ? trend.avg.toFixed(1) : '—' })]),
+            el('div', {}, [el('div', { class: 'small', text: 'Range' }), el('div', { class: 'serif', style: { fontSize: '1.25rem' }, text: trend.min !== null ? `${trend.min}–${trend.max}` : '—' })]),
+            el('div', {}, [el('div', { class: 'small', text: 'Shift' }), el('div', { class: 'serif', style: { fontSize: '1.25rem' }, text: fmtSigned(trend.delta) })])
+          ])
+        ]),
+        el('strong', { text: trend.periodEntries.length ? 'Entries in Period' : 'All Logged Entries' }),
+        list,
+        (!trend.cat.isCore && loggedDaysCount(trend.cat.id) > 0) && el('button', {
+          class: 'btn btn-danger-outline',
+          text: 'Remove Historical Data',
+          onClick: () => { closeModal(); openClearHistoryDialog(trend.cat); }
+        })
+      ]));
+      requestAnimationFrame(() => drawSparkline(canvas, trend.points, trend.cat.colorHex));
+    }
+
+    function renderTrends(root) {
+      const data = computeTrends();
+      const rangeLabel = formatRange(data.periodStart, data.periodEnd);
+
+      const header = el('div', { class: 'card stack', style: { gap: '12px' } }, [
+        el('div', { class: 'row-between' }, [
+          el('div', { class: 'nav-tabs' }, [
+            el('button', { class: `nav-tab ${ui.periodType === 'week' ? 'active' : ''}`, text: 'Week (7d)', onClick: () => { ui.periodType = 'week'; ui.inspectedDayIdx = null; render(); } }),
+            el('button', { class: `nav-tab ${ui.periodType === 'month' ? 'active' : ''}`, text: 'Month (30d)', onClick: () => { ui.periodType = 'month'; ui.inspectedDayIdx = null; render(); } })
+          ]),
+          el('div', { class: 'row' }, [
+            el('button', { class: 'icon-btn', text: '←', title: 'Previous period', onClick: () => { ui.periodEnd = addDays(ui.periodEnd, -data.days); ui.inspectedDayIdx = null; render(); } }),
+            el('strong', { class: 'serif', style: { fontSize: '1.1rem', padding: '0 6px' }, text: rangeLabel }),
+            el('button', { class: 'icon-btn', text: '→', title: 'Next period', disabled: !data.canGoNext, onClick: () => {
+              const next = addDays(ui.periodEnd, data.days);
+              const t = todayIso();
+              ui.periodEnd = next > t ? t : next;
+              ui.inspectedDayIdx = null;
+              render();
+            }})
+          ])
+        ])
+      ]);
+
+      const statsRow = el('div', { class: 'grid-3' }, [
+        el('div', { class: 'card' }, [
+          el('div', { class: 'small', text: 'Days Logged' }),
+          el('div', { class: 'serif', style: { fontSize: '1.65rem' }, text: `${data.daysLogged}/${data.days}` }),
+          el('div', { class: 'small', text: 'in period' })
+        ]),
+        el('div', { class: 'card' }, [
+          el('div', { class: 'small', text: 'Period Avg' }),
+          el('div', { class: 'serif', style: { fontSize: '1.65rem', color: 'var(--terracotta)' }, text: data.periodAvg !== null ? data.periodAvg.toFixed(1) : '—' }),
+          el('div', { class: 'small', text: '1–10 scale' })
+        ]),
+        el('div', { class: 'card' }, [
+          el('div', { class: 'small', text: 'Largest Shift' }),
+          el('div', { class: 'serif', style: { fontSize: '1.65rem', color: data.largestShift ? data.largestShift.colorHex : 'var(--ink-muted)' }, text: data.largestShift ? fmtSigned(data.largestShift.delta) : '—' }),
+          el('div', { class: 'small', text: data.largestShift ? data.largestShift.name : 'No shift yet' })
+        ])
+      ]);
+
+      // Multi-category interactive line chart
+      const visibleTrends = data.catTrends.filter(t => !ui.hiddenChartIds.has(t.cat.id));
+      const chips = el('div', { class: 'chip-row' }, [
+        el('button', { class: `chip ${ui.hiddenChartIds.size === 0 ? 'active' : ''}`, text: 'All', onClick: () => { ui.hiddenChartIds.clear(); render(); } }),
+        ...data.catTrends.map(t => {
+          const active = !ui.hiddenChartIds.has(t.cat.id);
+          return el('button', {
+            class: `chip ${active ? 'active' : ''}`,
+            onClick: () => {
+              if (ui.hiddenChartIds.has(t.cat.id)) ui.hiddenChartIds.delete(t.cat.id);
+              else ui.hiddenChartIds.add(t.cat.id);
+              render();
+            }
+          }, [
+            el('span', { class: 'dot-swatch', style: { background: t.cat.colorHex, opacity: active ? '1' : '0.35' } }),
+            el('span', { text: t.cat.name })
+          ]);
+        })
+      ]);
+
+      const calloutBox = el('div', { class: 'callout hidden' });
+      const multiCanvas = el('canvas', { class: 'chart-canvas' });
+      const chartCard = el('div', { class: 'card stack', style: { gap: '12px' } }, [
+        el('div', {}, [
+          el('h3', { style: { fontSize: '1.25rem' }, text: 'Multi-Category Timeline' }),
+          el('div', { class: 'small', text: 'Hover, click, or drag across the chart to inspect any day' })
+        ]),
+        chips,
+        calloutBox,
+        multiCanvas
+      ]);
+
+      function drawMultiChart() {
+        const dpr = window.devicePixelRatio || 1;
+        const w = multiCanvas.clientWidth || 640, h = multiCanvas.clientHeight || 220;
+        multiCanvas.width = w * dpr; multiCanvas.height = h * dpr;
+        const ctx = multiCanvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        const cs = getComputedStyle(document.documentElement);
+        const borderC = cs.getPropertyValue('--border').trim();
+        const mutedC = cs.getPropertyValue('--ink-muted').trim();
+        const surfaceC = cs.getPropertyValue('--surface').trim();
+
+        const padL = 30, padR = 14, padT = 14, padB = 26;
+        const uw = Math.max(1, w - padL - padR), uh = Math.max(1, h - padT - padB);
+        const count = data.periodDates.length;
+        const xFor = i => count <= 1 ? padL + uw / 2 : padL + (i / (count - 1)) * uw;
+        const yFor = s => padT + uh * (1 - (s - 1) / 9);
+
+        // Y-axis gridlines
+        ctx.font = '11px Plus Jakarta Sans, sans-serif';
+        ctx.fillStyle = mutedC;
+        ctx.textAlign = 'right';
+        [1, 4, 7, 10].forEach(lvl => {
+          const y = yFor(lvl);
+          ctx.strokeStyle = borderC;
+          ctx.lineWidth = 1;
+          ctx.setLineDash(lvl === 1 ? [] : [5, 5]);
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+          ctx.fillText(String(lvl), padL - 8, y + 4);
+        });
+        ctx.setLineDash([]);
+
+        // X-axis labels
+        const labelIdxs = count <= 7 ? data.periodDates.map((_, i) => i) : [0, Math.floor((count - 1) / 4), Math.floor((count - 1) / 2), Math.floor(((count - 1) * 3) / 4), count - 1];
+        ctx.textAlign = 'center';
+        labelIdxs.forEach(idx => {
+          const d = data.periodDates[idx];
+          const lbl = count <= 7 ? formatDow(d) : formatShortMonthDay(d);
+          ctx.fillText(lbl, xFor(idx), h - 6);
+        });
+
+        // Inspection hairline
+        if (ui.inspectedDayIdx !== null && ui.inspectedDayIdx >= 0 && ui.inspectedDayIdx < count) {
+          const x = xFor(ui.inspectedDayIdx);
+          ctx.strokeStyle = mutedC; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, h - padB); ctx.stroke();
+        }
+
+        // Series lines
+        visibleTrends.forEach(t => {
+          const pts = [];
+          t.points.forEach((p, idx) => {
+            if (p.score !== null) pts.push({ idx, x: xFor(idx), y: yFor(p.score) });
+          });
+          if (pts.length >= 2) {
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let k = 1; k < pts.length; k++) {
+              const midX = (pts[k - 1].x + pts[k].x) / 2;
+              ctx.bezierCurveTo(midX, pts[k - 1].y, midX, pts[k].y, pts[k].x, pts[k].y);
+            }
+            ctx.strokeStyle = t.cat.colorHex; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.stroke();
+          }
+          pts.forEach(p => {
+            const inspected = ui.inspectedDayIdx === p.idx;
+            if (inspected || count <= 10 || pts.length === 1) {
+              ctx.beginPath(); ctx.arc(p.x, p.y, inspected ? 6 : 4, 0, Math.PI * 2);
+              ctx.fillStyle = surfaceC; ctx.fill();
+              ctx.beginPath(); ctx.arc(p.x, p.y, inspected ? 4.5 : 3, 0, Math.PI * 2);
+              ctx.fillStyle = t.cat.colorHex; ctx.fill();
+            }
+          });
+        });
+
+        // Update inspection callout
+        if (ui.inspectedDayIdx !== null && data.periodDates[ui.inspectedDayIdx]) {
+          const idx = ui.inspectedDayIdx;
+          calloutBox.classList.remove('hidden');
+          calloutBox.replaceChildren(
+            el('div', { class: 'row-between', style: { marginBottom: '6px' } }, [
+              el('strong', { style: { fontSize: '0.88rem' }, text: formatFullDate(data.periodDates[idx]) }),
+              el('button', { class: 'btn btn-ghost', style: { padding: '2px 8px', minHeight: '26px' }, text: '×', onClick: () => { ui.inspectedDayIdx = null; drawMultiChart(); } })
+            ]),
+            el('div', { class: 'row', style: { gap: '14px' } }, visibleTrends.map(t => {
+              const sc = t.points[idx] ? t.points[idx].score : null;
+              return el('div', { class: 'row', style: { gap: '5px' } }, [
+                el('span', { class: 'dot-swatch', style: { background: t.cat.colorHex } }),
+                el('span', { class: 'small', text: t.cat.name }),
+                el('strong', { class: 'serif', style: { color: sc !== null ? t.cat.colorHex : 'var(--ink-muted)' }, text: sc !== null ? String(sc) : '—' })
+              ]);
+            }))
+          );
+        } else {
+          calloutBox.classList.add('hidden');
+        }
+      }
+
+      function handlePointer(clientX) {
+        const rect = multiCanvas.getBoundingClientRect();
+        const padL = 30, padR = 14;
+        const uw = Math.max(1, rect.width - padL - padR);
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left - padL) / uw));
+        ui.inspectedDayIdx = Math.round(ratio * Math.max(0, data.periodDates.length - 1));
+        drawMultiChart();
+      }
+      multiCanvas.addEventListener('mousemove', e => handlePointer(e.clientX));
+      multiCanvas.addEventListener('click', e => handlePointer(e.clientX));
+      multiCanvas.addEventListener('touchstart', e => { if (e.touches[0]) handlePointer(e.touches[0].clientX); }, { passive: true });
+      multiCanvas.addEventListener('touchmove', e => { if (e.touches[0]) handlePointer(e.touches[0].clientX); }, { passive: true });
+
+      // Individual Category Trend Cards
+      const sparkCanvases = [];
+      const trendGrid = el('div', { class: 'grid-2' }, data.catTrends.map(t => {
+        const sp = el('canvas', { class: 'spark-canvas' });
+        sparkCanvases.push([sp, t.points, t.cat.colorHex]);
+        return el('div', {
+          class: 'card stack',
+          style: { gap: '10px', cursor: 'pointer' },
+          onClick: () => openHistoryModal(t, rangeLabel)
+        }, [
+          el('div', { class: 'row-between' }, [
+            el('div', { class: 'row' }, [
+              el('span', { class: 'dot-swatch', style: { background: t.cat.colorHex } }),
+              el('h3', { style: { fontSize: '1.15rem' }, text: t.cat.name }),
+              t.cat.isDeleted && el('span', { class: 'badge badge-danger', text: 'Deleted' }),
+              (!t.cat.isDeleted && t.cat.isArchived) && el('span', { class: 'badge', text: 'Archived' })
+            ]),
+            el('span', { class: 'small', style: { color: 'var(--terracotta)', fontWeight: '600' }, text: 'History →' })
+          ]),
+          sp,
+          el('div', { class: 'row-between' }, [
+            el('div', {}, [el('div', { class: 'small', text: 'Avg' }), el('div', { class: 'serif', style: { fontSize: '1.2rem' }, text: t.avg !== null ? t.avg.toFixed(1) : '—' })]),
+            el('div', {}, [el('div', { class: 'small', text: 'Range' }), el('div', { class: 'serif', style: { fontSize: '1.2rem' }, text: t.min !== null ? `${t.min}–${t.max}` : '—' })]),
+            el('div', { style: { textAlign: 'right' } }, [
+              el('div', { class: 'small', text: 'Shift' }),
+              el('div', {
+                class: 'serif',
+                style: { fontSize: '1.2rem', color: t.delta === null ? 'var(--ink-muted)' : (t.delta < -0.05 ? 'var(--sage)' : t.delta > 0.05 ? 'var(--terracotta)' : 'var(--ink-muted)') },
+                text: fmtSigned(t.delta)
+              })
+            ])
+          ])
+        ]);
+      }));
+
+      root.replaceChildren(el('div', { class: 'stack' }, [header, statsRow, chartCard, trendGrid]));
+      requestAnimationFrame(() => {
+        drawMultiChart();
+        sparkCanvases.forEach(([c, pts, hex]) => drawSparkline(c, pts, hex));
+      });
+    }
+
+    // ---- Rendering: Categories Tab ----
+    function renderCategories(root) {
+      const core = store.categories.filter(c => c.isCore);
+      const custom = store.categories.filter(c => !c.isCore && !c.isArchived && !c.isDeleted);
+      const archived = store.categories.filter(c => !c.isCore && c.isArchived && !c.isDeleted);
+      const deletedKept = store.categories.filter(c => !c.isCore && c.isDeleted && loggedDaysCount(c.id) > 0);
+
+      const sections = [
+        el('div', { class: 'row-between' }, [
+          el('h2', { style: { fontSize: '1.7rem' }, text: 'Categories' }),
+          el('button', { class: 'btn btn-primary', text: '+ New Category', onClick: () => openCategoryEditor(null) })
+        ]),
+        el('div', {}, [
+          el('h3', { style: { fontSize: '1.25rem' }, text: 'Core Categories' }),
+          el('div', { class: 'small', text: 'Four foundational reflections, permanently locked to anchor your daily practice.' })
+        ]),
+        el('div', { class: 'grid-2' }, core.map(c => el('div', { class: 'card row-between' }, [
+          el('div', { class: 'row' }, [
+            el('span', { class: 'dot-swatch', style: { background: c.colorHex, width: '14px', height: '14px' } }),
+            el('div', {}, [
+              el('h3', { style: { fontSize: '1.15rem' }, text: c.name }),
+              el('div', { class: 'small', text: c.reflectionCue }),
+              el('div', { class: 'small', text: `${loggedDaysCount(c.id)} day(s) logged` })
+            ])
+          ]),
+          el('span', { class: 'badge', text: 'Locked' })
+        ]))),
+
+        el('h3', { style: { fontSize: '1.25rem', marginTop: '8px' }, text: 'Custom Categories' }),
+        custom.length === 0
+          ? el('div', { class: 'card card-soft muted', style: { boxShadow: 'none' }, text: 'No custom categories yet. Create one to follow any personal theme.' })
+          : el('div', { class: 'stack' }, custom.map(c => customManageCard(c)))
+      ];
+
+      if (archived.length) {
+        sections.push(
+          el('h3', { style: { fontSize: '1.25rem', marginTop: '8px' }, text: 'Archived' }),
+          el('div', { class: 'stack' }, archived.map(c => customManageCard(c)))
+        );
+      }
+
+      if (deletedKept.length) {
+        sections.push(
+          el('div', { style: { marginTop: '8px' } }, [
+            el('h3', { style: { fontSize: '1.25rem' }, text: 'Deleted (History Kept)' }),
+            el('div', { class: 'small', text: 'Removed from Daily Check-In and future trends. Past records remain visible in earlier periods until cleared.' })
+          ]),
+          el('div', { class: 'stack' }, deletedKept.map(c => el('div', { class: 'card card-soft row-between', style: { boxShadow: 'none' } }, [
+            el('div', { class: 'row' }, [
+              el('span', { class: 'dot-swatch', style: { background: c.colorHex, opacity: '0.7' } }),
+              el('div', {}, [
+                el('h3', { style: { fontSize: '1.15rem' }, text: c.name }),
+                el('div', { class: 'small', text: `${loggedDaysCount(c.id)} day(s) logged · Deleted ${c.deletedAtDate ? formatShortMonthDay(c.deletedAtDate) : ''}` })
+              ])
+            ]),
+            el('button', { class: 'btn btn-danger-outline', text: 'Remove Historical Data', onClick: () => openClearHistoryDialog(c) })
+          ])))
+        );
+      }
+
+      root.replaceChildren(el('div', { class: 'stack' }, sections));
+    }
+
+    function customManageCard(c) {
+      const days = loggedDaysCount(c.id);
+      return el('div', { class: 'card stack', style: { gap: '10px' } }, [
+        el('div', { class: 'row' }, [
+          el('span', { class: 'dot-swatch', style: { background: c.colorHex, width: '14px', height: '14px' } }),
+          el('div', { style: { flex: '1' } }, [
+            el('div', { class: 'row' }, [
+              el('h3', { style: { fontSize: '1.15rem' }, text: c.name }),
+              c.isArchived && el('span', { class: 'badge', text: 'Archived' })
+            ]),
+            c.reflectionCue && el('div', { class: 'small', text: c.reflectionCue }),
+            el('div', { class: 'small', text: `${days} day(s) logged` })
+          ])
+        ]),
+        el('div', { class: 'row' }, [
+          el('button', { class: 'btn btn-secondary', text: 'Edit', onClick: () => openCategoryEditor(c) }),
+          el('button', { class: 'btn btn-secondary', text: c.isArchived ? 'Restore' : 'Archive', onClick: () => {
+            c.isArchived = !c.isArchived;
+            saveStore(store);
+            showToast(c.isArchived ? `Archived "${c.name}"` : `Restored "${c.name}"`);
+            render();
+          }}),
+          days > 0 && el('button', { class: 'btn btn-secondary', text: 'Clear History', onClick: () => openClearHistoryDialog(c) }),
+          el('button', { class: 'btn btn-danger-outline', text: 'Delete', onClick: () => openSmartDeleteDialog(c) })
+        ])
+      ]);
+    }
+
+    function render() {
+      document.querySelectorAll('.nav-tab[data-tab]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === ui.tab);
+      });
+      const root = document.getElementById('main-root');
+      if (ui.tab === 'checkin') renderCheckIn(root);
+      else if (ui.tab === 'trends') renderTrends(root);
+      else renderCategories(root);
+    }
+
+    // ---- Wire top bar & import file handler ----
+    document.querySelectorAll('.nav-tab[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.tab !== ui.tab) {
+          commitCheckInDraft(false);
+          commitNoteDraft(false);
+        }
+        ui.tab = btn.dataset.tab;
+        render();
+      });
+    });
+    document.getElementById('btn-theme').addEventListener('click', () => {
+      store.warmDarkMode = !store.warmDarkMode;
+      applyTheme();
+      saveStore(store);
+      if (ui.tab === 'trends') render();
+    });
+    document.getElementById('btn-backup').addEventListener('click', openBackupModal);
+
+    document.getElementById('import-file-input').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        showToast('Import failed: File exceeds 5 MB safety limit.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = validateBackupJson(String(reader.result || ''));
+        if (res.error) showToast(`Import failed: ${res.error}`);
+        else openImportConfirmModal(res.payload);
+      };
+      reader.onerror = () => showToast('Import failed: Could not read file.');
+      reader.readAsText(file);
+    });
+
+    // ---- PWA Install Prompt & Offline Service Worker ----
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const btn = document.getElementById('btn-install');
+      btn.style.display = 'inline-flex';
+    });
+    document.getElementById('btn-install').addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      document.getElementById('btn-install').style.display = 'none';
+    });
+
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+    }
+
+    // ---- Boot ----
+    loadStore().then(loaded => {
+      store = loaded;
+      applyTheme();
+      render();
+    });
+  })();
+  </script>
+</body>
+</html>
