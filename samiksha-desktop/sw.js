@@ -1,4 +1,4 @@
-const CACHE_NAME = 'samiksha-pwa-shell-v2';
+const CACHE_NAME = 'samiksha-pwa-shell-v5';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -9,7 +9,7 @@ const SHELL_ASSETS = [
   './icon.svg'
 ];
 
-// Never cache live API requests or Gemini API responses
+// Never cache live API requests, Firebase Auth/Firestore, or Gemini API responses
 function shouldBypassCache(request) {
   if (request.method !== 'GET') return true;
   const url = new URL(request.url);
@@ -18,7 +18,12 @@ function shouldBypassCache(request) {
     url.hostname.includes('generativelanguage.googleapis.com') ||
     url.hostname.includes('aiplatform.googleapis.com') ||
     url.hostname.includes('firebaseio.com') ||
-    url.hostname.includes('firestore.googleapis.com')
+    url.hostname.includes('firestore.googleapis.com') ||
+    url.hostname.includes('identitytoolkit.googleapis.com') ||
+    url.hostname.includes('securetoken.googleapis.com') ||
+    url.hostname.includes('apis.google.com') ||
+    url.hostname.includes('accounts.google.com') ||
+    url.hostname.includes('firebaseapp.com')
   ) {
     return true;
   }

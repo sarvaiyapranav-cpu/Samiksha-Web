@@ -1,0 +1,105 @@
+{
+  "entities": {
+    "VaultConfig": {
+      "title": "VaultConfig",
+      "description": "Per-user zero-knowledge encryption parameters (PBKDF2 salt and encrypted verifier). Never contains the plaintext passphrase or decryption key.",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "description": "Encryption envelope schema version (currently 1)."
+        },
+        "algorithm": {
+          "type": "string",
+          "description": "Key derivation and cipher suite identifier (PBKDF2-SHA256-AES-256-GCM)."
+        },
+        "iterations": {
+          "type": "integer",
+          "description": "PBKDF2-HMAC-SHA256 iteration count (e.g., 250000)."
+        },
+        "saltBase64": {
+          "type": "string",
+          "description": "Random 128-bit per-user salt encoded in Base64."
+        },
+        "verifierIvBase64": {
+          "type": "string",
+          "description": "Random 96-bit AES-GCM IV for the vault passphrase verifier."
+        },
+        "verifierCiphertextBase64": {
+          "type": "string",
+          "description": "AES-256-GCM ciphertext of the fixed verifier sentinel used to validate passphrases client-side."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable Firestore server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server last-updated timestamp."
+        }
+      },
+      "required": [
+        "version",
+        "algorithm",
+        "iterations",
+        "saltBase64",
+        "verifierIvBase64",
+        "verifierCiphertextBase64",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EncryptedRecord": {
+      "title": "EncryptedRecord",
+      "description": "Opaque AES-256-GCM encrypted journal record (category, daily score, daily reflection, or preference) keyed by an HMAC-SHA256 opaque document ID.",
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "integer",
+          "description": "Ciphertext format version (1)."
+        },
+        "iv": {
+          "type": "string",
+          "description": "Unique random 96-bit AES-GCM IV encoded in Base64."
+        },
+        "ct": {
+          "type": "string",
+          "description": "AES-256-GCM ciphertext + 128-bit authentication tag encoded in Base64."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable Firestore server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server last-updated timestamp."
+        }
+      },
+      "required": [
+        "v",
+        "iv",
+        "ct",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/vault/{docId}": {
+      "schema": {
+        "$ref": "#/entities/VaultConfig"
+      },
+      "description": "Per-user zero-knowledge encryption vault config (docId = 'config')."
+    },
+    "/users/{userId}/records/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/EncryptedRecord"
+      },
+      "description": "Opaque end-to-end encrypted journal records keyed by 32-char hex HMAC-SHA256 IDs."
+    }
+  }
+}

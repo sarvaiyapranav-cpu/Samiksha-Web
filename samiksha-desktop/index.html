@@ -314,6 +314,7 @@
       </nav>
       <div class="top-actions">
         <button class="icon-btn" id="btn-install" style="display:none;" title="Install desktop app">Install App</button>
+        <button class="icon-btn" id="btn-sync" title="Cloud Sync & Google Sign-In">Cloud Sync</button>
         <button class="icon-btn" id="btn-backup" title="Backup & Settings">Backup</button>
         <button class="icon-btn" id="btn-theme" title="Toggle warm dark mode">Dark</button>
       </div>
@@ -474,6 +475,975 @@
     let deferredInstallPrompt = null;
     let toastTimer = null;
 
+    // ---- Optional Zero-Knowledge End-to-End Encrypted Cloud Sync (Google Sign-In + Firestore) ----
+    // Public Firebase client identifiers (all journal content is encrypted client-side before upload)
+    const FIREBASE_PUBLIC_CONFIG = {
+      apiKey: 'AIzaSyDgNWm3D9uXBsIzL6TKTXnIiDSjzryXNK4',
+      authDomain: 'gen-lang-client-0356632336.firebaseapp.com',
+      projectId: 'gen-lang-client-0356632336',
+      storageBucket: 'gen-lang-client-0356632336.firebasestorage.app',
+      messagingSenderId: '1007907533659'
+    };
+    const FIRESTORE_DATABASE_ID = 'ai-studio-android-samiksha-8831f67b-bd37-40c0-b9c9-07f6fe18b757';
+
+    // Crypto constants — 100% byte-for-byte identical to Android SamikshaVaultCrypto.kt
+    const VAULT_VERSION = 1;
+    const VAULT_ALGORITHM = 'PBKDF2-SHA256-AES-256-GCM';
+    const VAULT_ITERATIONS = 250000;
+    const VAULT_VERIFIER_PLAINTEXT = '{"check":"samiksha-vault-v1"}';
+    const VAULT_CACHE_PREFIX = 'samiksha_e2ee_vault_v1_';
+    const PREFS_LOGICAL_KEY = 'pref:settings';
+
+    const textEncoder = new TextEncoder();
+    const textDecoder = new TextDecoder();
+
+    function bytesToBase64(bytes) {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
+    function base64ToBytes(b64) {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+
+    function bytesToHex(bytes, maxLen) {
+      const len = Math.min(bytes.length, maxLen);
+      let hex = '';
+      for (let i = 0; i < len; i++) {
+        hex += bytes[i].toString(16).padStart(2, '0');
+      }
+      return hex;
+    }
+
+    function generateSaltBase64() {
+      const salt = new Uint8Array(16);
+      crypto.getRandomValues(salt);
+      return bytesToBase64(salt);
+    }
+
+    async function importVaultKeyMaterial(combinedBytes) {
+      if (!combinedBytes || combinedBytes.length !== 64) return null;
+      const aesRaw = combinedBytes.slice(0, 32);
+      const hmacRaw = combinedBytes.slice(32, 64);
+      const [aesKey, hmacKey] = await Promise.all([
+        crypto.subtle.importKey('raw', aesRaw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']),
+        crypto.subtle.importKey('raw', hmacRaw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+      ]);
+      return { aesKey, hmacKey, combinedBase64: bytesToBase64(combinedBytes) };
+    }
+
+    async function deriveVaultKeys(passphrase, saltBase64, iterations) {
+      if (!window.crypto || !window.crypto.subtle) {
+        throw new Error('End-to-end encryption requires a secure HTTPS connection.');
+      }
+      const saltBytes = base64ToBytes(saltBase64);
+      const baseKey = await crypto.subtle.importKey(
+        'raw',
+        textEncoder.encode(passphrase),
+        { name: 'PBKDF2' },
+        false,
+        ['deriveBits']
+      );
+      const bits = await crypto.subtle.deriveBits(
+        { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
+        baseKey,
+        512
+      );
+      return importVaultKeyMaterial(new Uint8Array(bits));
+    }
+
+    async function encryptUtf8(aesKey, plaintext) {
+      const iv = new Uint8Array(12);
+      crypto.getRandomValues(iv);
+      const cipherBuf = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv, tagLength: 128 },
+        aesKey,
+        textEncoder.encode(plaintext)
+      );
+      return {
+        ivBase64: bytesToBase64(iv),
+        ciphertextBase64: bytesToBase64(new Uint8Array(cipherBuf))
+      };
+    }
+
+    async function decryptUtf8(aesKey, ivBase64, ciphertextBase64) {
+      try {
+        const iv = base64ToBytes(ivBase64);
+        const ct = base64ToBytes(ciphertextBase64);
+        if (iv.length !== 12 || ct.length < 16) return null;
+        const plainBuf = await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv, tagLength: 128 },
+          aesKey,
+          ct
+        );
+        return textDecoder.decode(plainBuf);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function verifyKeysAgainstConfig(keys, config) {
+      const plain = await decryptUtf8(keys.aesKey, config.verifierIvBase64, config.verifierCiphertextBase64);
+      return plain === VAULT_VERIFIER_PLAINTEXT;
+    }
+
+    async function deriveOpaqueRecordId(hmacKey, logicalKey) {
+      const sig = await crypto.subtle.sign('HMAC', hmacKey, textEncoder.encode(logicalKey));
+      return bytesToHex(new Uint8Array(sig), 16);
+    }
+
+    function saveCachedWebKeys(uid, saltBase64, combinedBase64) {
+      try {
+        localStorage.setItem(VAULT_CACHE_PREFIX + uid, JSON.stringify({ saltBase64, key: combinedBase64 }));
+      } catch (_) {}
+    }
+
+    async function loadCachedWebKeys(uid, expectedSaltBase64) {
+      try {
+        const raw = localStorage.getItem(VAULT_CACHE_PREFIX + uid);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || parsed.saltBase64 !== expectedSaltBase64 || typeof parsed.key !== 'string') return null;
+        const bytes = base64ToBytes(parsed.key);
+        return await importVaultKeyMaterial(bytes);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function clearCachedWebKeys(uid) {
+      try {
+        if (uid) localStorage.removeItem(VAULT_CACHE_PREFIX + uid);
+      } catch (_) {}
+    }
+
+    const cloud = {
+      ready: false,
+      loadingSdk: false,
+      authInProgress: false,
+      vaultBusy: false,
+      sdk: null,
+      auth: null,
+      db: null,
+      user: null,
+      vaultState: 'signed_out', // 'signed_out' | 'checking' | 'needs_setup' | 'needs_unlock' | 'unlocked'
+      vaultConfig: null,
+      keys: null,
+      status: 'local', // 'local' | 'locked' | 'syncing' | 'synced' | 'error'
+      errorMessage: null,
+      unsubscribers: [],
+      knownRecordIds: new Set(),
+      recordIndex: new Map() // opaqueRecordId -> { kind, id?, isCore?, categoryId?, dateIso? }
+    };
+
+    let backupModalOpen = false;
+
+    const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+    const COLOR_HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+    function scoreDocId(dateIso, categoryId) { return `${dateIso}__${categoryId}`; }
+    function categoryLogicalKey(catId) { return `cat:${catId}`; }
+    function scoreLogicalKey(dateIso, catId) { return `score:${dateIso}__${catId}`; }
+    function noteLogicalKey(dateIso) { return `note:${dateIso}`; }
+
+    function refreshBackupModalIfOpen() {
+      if (backupModalOpen) openBackupModal();
+    }
+
+    function updateSyncButtonUi() {
+      const btn = document.getElementById('btn-sync');
+      if (!btn) return;
+      if (!cloud.user) {
+        btn.textContent = 'Sign In';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+      } else if (cloud.vaultState === 'needs_setup' || cloud.vaultState === 'needs_unlock' || cloud.status === 'locked') {
+        btn.textContent = 'Unlock 🔒';
+        btn.style.borderColor = 'var(--terracotta)';
+        btn.style.color = 'var(--terracotta)';
+      } else if (cloud.status === 'syncing') {
+        btn.textContent = 'Syncing…';
+        btn.style.borderColor = 'var(--terracotta)';
+        btn.style.color = 'var(--terracotta)';
+      } else if (cloud.status === 'synced') {
+        btn.textContent = 'Encrypted ✓';
+        btn.style.borderColor = 'var(--sage)';
+        btn.style.color = 'var(--sage)';
+      } else {
+        btn.textContent = 'Sync Issue';
+        btn.style.borderColor = 'var(--error)';
+        btn.style.color = 'var(--error)';
+      }
+    }
+
+    async function ensureFirebaseSdk() {
+      if (cloud.ready) return true;
+      if (cloud.loadingSdk) return false;
+      cloud.loadingSdk = true;
+      try {
+        const [appMod, authMod, fsMod] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+        ]);
+        const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(FIREBASE_PUBLIC_CONFIG);
+        cloud.auth = authMod.getAuth(app);
+        cloud.db = fsMod.getFirestore(app, FIRESTORE_DATABASE_ID);
+        cloud.sdk = { authMod, fsMod };
+        cloud.ready = true;
+
+        authMod.getRedirectResult(cloud.auth).catch(() => {});
+        authMod.onAuthStateChanged(cloud.auth, (user) => {
+          if (user && user.uid) {
+            if (!cloud.user || cloud.user.uid !== user.uid) {
+              checkVaultForUser(user);
+            }
+          } else {
+            stopCloudSync(false);
+          }
+        });
+        return true;
+      } catch (err) {
+        console.warn('Cloud sync SDK unavailable (offline or blocked):', err);
+        return false;
+      } finally {
+        cloud.loadingSdk = false;
+      }
+    }
+
+    function stopCloudSync(clearLocalKey) {
+      const prevUid = cloud.user ? cloud.user.uid : null;
+      cloud.unsubscribers.forEach(unsub => { try { unsub(); } catch (_) {} });
+      cloud.unsubscribers = [];
+      if (clearLocalKey && prevUid) {
+        clearCachedWebKeys(prevUid);
+      }
+      cloud.user = null;
+      cloud.vaultState = 'signed_out';
+      cloud.vaultConfig = null;
+      cloud.keys = null;
+      cloud.vaultBusy = false;
+      cloud.status = 'local';
+      cloud.errorMessage = null;
+      cloud.knownRecordIds.clear();
+      cloud.recordIndex.clear();
+      updateSyncButtonUi();
+    }
+
+    function parseVaultConfigSnap(snap) {
+      if (!snap.exists()) return null;
+      const d = snap.data();
+      if (!d || typeof d.version !== 'number' || typeof d.algorithm !== 'string' ||
+          typeof d.iterations !== 'number' || typeof d.saltBase64 !== 'string' ||
+          typeof d.verifierIvBase64 !== 'string' || typeof d.verifierCiphertextBase64 !== 'string') {
+        return null;
+      }
+      return {
+        version: d.version,
+        algorithm: d.algorithm,
+        iterations: d.iterations,
+        saltBase64: d.saltBase64,
+        verifierIvBase64: d.verifierIvBase64,
+        verifierCiphertextBase64: d.verifierCiphertextBase64
+      };
+    }
+
+    async function checkVaultForUser(user) {
+      stopCloudSync(false);
+      cloud.user = user;
+      cloud.vaultState = 'checking';
+      cloud.status = 'syncing';
+      cloud.errorMessage = null;
+      updateSyncButtonUi();
+      refreshBackupModalIfOpen();
+
+      try {
+        const { doc, getDoc } = cloud.sdk.fsMod;
+        const vaultSnap = await getDoc(doc(cloud.db, 'users', user.uid, 'vault', 'config'));
+        if (!cloud.user || cloud.user.uid !== user.uid) return;
+
+        const config = parseVaultConfigSnap(vaultSnap);
+        if (!config) {
+          cloud.vaultConfig = null;
+          cloud.keys = null;
+          cloud.vaultState = 'needs_setup';
+          cloud.status = 'locked';
+          updateSyncButtonUi();
+          refreshBackupModalIfOpen();
+          return;
+        }
+
+        cloud.vaultConfig = config;
+        const cached = await loadCachedWebKeys(user.uid, config.saltBase64);
+        if (cached && await verifyKeysAgainstConfig(cached, config)) {
+          cloud.keys = cached;
+          await beginUnlockedCloudSync(user);
+        } else {
+          clearCachedWebKeys(user.uid);
+          cloud.keys = null;
+          cloud.vaultState = 'needs_unlock';
+          cloud.status = 'locked';
+          updateSyncButtonUi();
+          refreshBackupModalIfOpen();
+        }
+      } catch (err) {
+        console.error('Vault check failed:', err);
+        cloud.status = 'error';
+        cloud.errorMessage = err && err.message ? err.message : 'Unable to check encrypted vault.';
+        updateSyncButtonUi();
+        refreshBackupModalIfOpen();
+      }
+    }
+
+    async function setupWebPassphrase(passphrase) {
+      if (!cloud.user || !cloud.db || !cloud.sdk) return { error: 'Not signed in.' };
+      if (passphrase.length < 8) return { error: 'Use at least 8 characters for your sync passphrase.' };
+      if (cloud.vaultBusy) return { error: 'Please wait…' };
+
+      cloud.vaultBusy = true;
+      cloud.status = 'syncing';
+      cloud.errorMessage = null;
+      updateSyncButtonUi();
+      refreshBackupModalIfOpen();
+
+      try {
+        const uid = cloud.user.uid;
+        const saltBase64 = generateSaltBase64();
+        const keys = await deriveVaultKeys(passphrase, saltBase64, VAULT_ITERATIONS);
+        const verifier = await encryptUtf8(keys.aesKey, VAULT_VERIFIER_PLAINTEXT);
+        const config = {
+          version: VAULT_VERSION,
+          algorithm: VAULT_ALGORITHM,
+          iterations: VAULT_ITERATIONS,
+          saltBase64,
+          verifierIvBase64: verifier.ivBase64,
+          verifierCiphertextBase64: verifier.ciphertextBase64
+        };
+
+        const { doc, setDoc, serverTimestamp } = cloud.sdk.fsMod;
+        await setDoc(doc(cloud.db, 'users', uid, 'vault', 'config'), {
+          version: config.version,
+          algorithm: config.algorithm,
+          iterations: config.iterations,
+          saltBase64: config.saltBase64,
+          verifierIvBase64: config.verifierIvBase64,
+          verifierCiphertextBase64: config.verifierCiphertextBase64,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+
+        cloud.vaultConfig = config;
+        cloud.keys = keys;
+        saveCachedWebKeys(uid, config.saltBase64, keys.combinedBase64);
+        cloud.vaultBusy = false;
+        await beginUnlockedCloudSync(cloud.user);
+        showToast('End-to-end encryption enabled and synced');
+        return { ok: true };
+      } catch (err) {
+        console.error('Passphrase setup failed:', err);
+        cloud.vaultBusy = false;
+        cloud.status = 'locked';
+        const msg = err && err.message ? err.message : 'Failed to create encrypted vault.';
+        cloud.errorMessage = msg;
+        updateSyncButtonUi();
+        refreshBackupModalIfOpen();
+        return { error: msg };
+      }
+    }
+
+    async function unlockWebVault(passphrase) {
+      if (!cloud.user || !cloud.db || !cloud.sdk) return { error: 'Not signed in.' };
+      if (!passphrase) return { error: 'Enter your sync passphrase.' };
+      if (cloud.vaultBusy) return { error: 'Please wait…' };
+
+      cloud.vaultBusy = true;
+      cloud.status = 'syncing';
+      cloud.errorMessage = null;
+      updateSyncButtonUi();
+      refreshBackupModalIfOpen();
+
+      try {
+        const uid = cloud.user.uid;
+        let config = cloud.vaultConfig;
+        if (!config) {
+          const { doc, getDoc } = cloud.sdk.fsMod;
+          config = parseVaultConfigSnap(await getDoc(doc(cloud.db, 'users', uid, 'vault', 'config')));
+          cloud.vaultConfig = config;
+        }
+        if (!config) {
+          cloud.vaultBusy = false;
+          cloud.vaultState = 'needs_setup';
+          cloud.status = 'locked';
+          updateSyncButtonUi();
+          refreshBackupModalIfOpen();
+          return { error: 'No encrypted vault found. Create a passphrase first.' };
+        }
+
+        const keys = await deriveVaultKeys(passphrase, config.saltBase64, config.iterations);
+        const valid = await verifyKeysAgainstConfig(keys, config);
+        if (!valid) {
+          cloud.vaultBusy = false;
+          cloud.vaultState = 'needs_unlock';
+          cloud.status = 'locked';
+          cloud.errorMessage = 'Incorrect passphrase. Please try again.';
+          updateSyncButtonUi();
+          refreshBackupModalIfOpen();
+          return { error: cloud.errorMessage };
+        }
+
+        cloud.keys = keys;
+        saveCachedWebKeys(uid, config.saltBase64, keys.combinedBase64);
+        cloud.vaultBusy = false;
+        await beginUnlockedCloudSync(cloud.user);
+        showToast('Encrypted vault unlocked and synced');
+        return { ok: true };
+      } catch (err) {
+        console.error('Vault unlock failed:', err);
+        cloud.vaultBusy = false;
+        cloud.status = 'locked';
+        const msg = err && err.message ? err.message : 'Failed to unlock vault.';
+        cloud.errorMessage = msg;
+        updateSyncButtonUi();
+        refreshBackupModalIfOpen();
+        return { error: msg };
+      }
+    }
+
+    async function wipeLegacyPlaintextCollections(uid) {
+      const { collection, getDocs, deleteDoc } = cloud.sdk.fsMod;
+      for (const colName of ['categories', 'scores', 'notes', 'preferences']) {
+        try {
+          const snap = await getDocs(collection(cloud.db, 'users', uid, colName));
+          for (const d of snap.docs) {
+            try { await deleteDoc(d.ref); } catch (_) {}
+          }
+        } catch (_) {}
+      }
+    }
+
+    async function upsertDocPreserveCreatedAt(docRef, isKnownExisting, createPayload, updatePayload, onSuccess) {
+      const { setDoc, updateDoc } = cloud.sdk.fsMod;
+      try {
+        if (isKnownExisting) {
+          try {
+            await updateDoc(docRef, updatePayload);
+          } catch (e) {
+            if (e && e.code === 'not-found') {
+              await setDoc(docRef, createPayload);
+            } else {
+              throw e;
+            }
+          }
+        } else {
+          try {
+            await setDoc(docRef, createPayload);
+          } catch (e) {
+            if (e && e.code === 'permission-denied') {
+              await updateDoc(docRef, updatePayload);
+            } else {
+              throw e;
+            }
+          }
+        }
+        if (onSuccess) onSuccess();
+      } catch (err) {
+        console.error('Encrypted Firestore write failed:', err);
+        cloud.status = 'error';
+        cloud.errorMessage = err && err.message ? err.message : 'Cloud write failed.';
+        updateSyncButtonUi();
+      }
+    }
+
+    async function pushEncryptedRecord(logicalKey, payloadObj, refMeta) {
+      if (!cloud.user || !cloud.keys || cloud.vaultState !== 'unlocked' || !cloud.db || !cloud.sdk) return;
+      const { doc, serverTimestamp } = cloud.sdk.fsMod;
+      const uid = cloud.user.uid;
+      const recordId = await deriveOpaqueRecordId(cloud.keys.hmacKey, logicalKey);
+      const envelope = await encryptUtf8(cloud.keys.aesKey, JSON.stringify(payloadObj));
+      const ref = doc(cloud.db, 'users', uid, 'records', recordId);
+
+      const createPayload = {
+        v: VAULT_VERSION,
+        iv: envelope.ivBase64,
+        ct: envelope.ciphertextBase64,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
+      const updatePayload = {
+        v: VAULT_VERSION,
+        iv: envelope.ivBase64,
+        ct: envelope.ciphertextBase64,
+        updatedAt: serverTimestamp()
+      };
+
+      await upsertDocPreserveCreatedAt(ref, cloud.knownRecordIds.has(recordId), createPayload, updatePayload, () => {
+        cloud.knownRecordIds.add(recordId);
+        cloud.recordIndex.set(recordId, refMeta);
+        if (cloud.vaultState === 'unlocked') {
+          cloud.status = 'synced';
+          cloud.errorMessage = null;
+          updateSyncButtonUi();
+        }
+      });
+    }
+
+    async function deleteOpaqueRecord(logicalKey) {
+      if (!cloud.user || !cloud.keys || cloud.vaultState !== 'unlocked' || !cloud.db || !cloud.sdk) return;
+      const { doc, deleteDoc } = cloud.sdk.fsMod;
+      const uid = cloud.user.uid;
+      try {
+        const recordId = await deriveOpaqueRecordId(cloud.keys.hmacKey, logicalKey);
+        await deleteDoc(doc(cloud.db, 'users', uid, 'records', recordId));
+        cloud.knownRecordIds.delete(recordId);
+        cloud.recordIndex.delete(recordId);
+        cloud.status = 'synced';
+        updateSyncButtonUi();
+      } catch (err) {
+        console.error('Encrypted Firestore delete failed:', err);
+      }
+    }
+
+    async function pushCategoryToCloud(cat) {
+      if (!cloud.user || !cloud.keys || cloud.vaultState !== 'unlocked') return;
+      const safeName = String(cat.name || 'Category').trim().slice(0, 60) || 'Category';
+      const safeCue = String(cat.reflectionCue || '').trim().slice(0, 140);
+      const safeColor = COLOR_HEX_RE.test(String(cat.colorHex || '')) ? cat.colorHex : '#B55D3C';
+      const validDeletedAt = cat.deletedAtDate && ISO_DATE_RE.test(cat.deletedAtDate) ? cat.deletedAtDate : null;
+      const sortOrder = Math.max(0, Math.min(10000, Math.round(Number(cat.sortOrder) || 0)));
+      const createdAtMillis = Math.max(0, Math.round(Number(cat.createdAtMillis) || 0));
+
+      const payload = {
+        kind: 'category',
+        id: cat.id,
+        name: safeName,
+        reflectionCue: safeCue,
+        colorHex: safeColor,
+        core: Boolean(cat.isCore),
+        archived: Boolean(cat.isArchived),
+        deleted: Boolean(cat.isDeleted),
+        sortOrder,
+        createdAtMillis
+      };
+      if (validDeletedAt) payload.deletedAtDate = validDeletedAt;
+
+      await pushEncryptedRecord(
+        categoryLogicalKey(cat.id),
+        payload,
+        { kind: 'category', id: cat.id, isCore: Boolean(cat.isCore) }
+      );
+    }
+
+    async function deleteCategoryFromCloud(catId, scoreDates) {
+      if (!cloud.user || !cloud.keys || cloud.vaultState !== 'unlocked') return;
+      for (const dateIso of (scoreDates || [])) {
+        await deleteScoreFromCloud(catId, dateIso);
+      }
+      await deleteOpaqueRecord(categoryLogicalKey(catId));
+    }
+
+    async function pushScoreToCloud(entry) {
+      if (!cloud.user || !cloud.keys || cloud.vaultState !== 'unlocked' || !ISO_DATE_RE.test(entry.dateIso)) return;
+      const clamped = Math.max(1, Math.min(10, Math.round(Number(entry.score))));
+      const millis = Math.max(0, Math.round(Number(entry.updatedAtMillis) || Date.now()));
+      const payload = {
+        kind: 'score',
+        categoryId: entry.categoryId,
+        dateIso: entry.dateIso,
+        score: clamped,
+        updatedAtMillis: millis
+      };
+      await pushEncryptedRecord(
+        scoreLogicalKey(entry.dateIso, entry.categoryId),
+        payload,
+        { kind: 'score', categoryId: entry.categoryId, dateIso: entry.dateIso }
+      );
+    }
+
+    async function deleteScoreFromCloud(catId, dateIso) {
+      if (!cloud.user || !cloud.keys || cloud.vaultState !== 'unlocked') return;
+      await deleteOpaqueRecord(scoreLogicalKey(dateIso, catId));
+    }
+
+    async function pushNoteToCloud(entry) {
+      if (!cloud.user || !cloud.keys || cloud.vaultState !== 'unlocked' || !ISO_DATE_RE.test(entry.dateIso)) return;
+      const text = String(entry.note || '').slice(0, 5000);
+      if (!text.trim()) return deleteNoteFromCloud(entry.dateIso);
+      const millis = Math.max(0, Math.round(Number(entry.updatedAtMillis) || Date.now()));
+      const payload = {
+        kind: 'note',
+        dateIso: entry.dateIso,
+        note: text,
+        updatedAtMillis: millis
+      };
+      await pushEncryptedRecord(
+        noteLogicalKey(entry.dateIso),
+        payload,
+        { kind: 'note', dateIso: entry.dateIso }
+      );
+    }
+
+    async function deleteNoteFromCloud(dateIso) {
+      if (!cloud.user || !cloud.keys || cloud.vaultState !== 'unlocked') return;
+      await deleteOpaqueRecord(noteLogicalKey(dateIso));
+    }
+
+    async function pushThemeToCloud(warmDarkMode) {
+      if (!cloud.user || !cloud.keys || cloud.vaultState !== 'unlocked') return;
+      const payload = {
+        kind: 'preferences',
+        warmDarkMode: Boolean(warmDarkMode),
+        updatedAtMillis: Date.now()
+      };
+      await pushEncryptedRecord(
+        PREFS_LOGICAL_KEY,
+        payload,
+        { kind: 'preferences' }
+      );
+    }
+
+    async function decryptRecordDoc(keys, docSnap) {
+      const data = docSnap.data();
+      if (!data || typeof data.iv !== 'string' || typeof data.ct !== 'string') return null;
+      const plain = await decryptUtf8(keys.aesKey, data.iv, data.ct);
+      if (!plain) return null;
+      let obj;
+      try { obj = JSON.parse(plain); } catch (_) { return null; }
+      if (!obj || typeof obj !== 'object') return null;
+
+      if (obj.kind === 'category') {
+        if (!obj.id || !obj.name) return null;
+        return {
+          kind: 'category',
+          value: {
+            id: String(obj.id),
+            name: String(obj.name),
+            reflectionCue: String(obj.reflectionCue || ''),
+            colorHex: COLOR_HEX_RE.test(String(obj.colorHex || '')) ? String(obj.colorHex) : '#B55D3C',
+            isCore: Boolean(obj.core),
+            isArchived: Boolean(obj.archived),
+            isDeleted: Boolean(obj.deleted),
+            deletedAtDate: obj.deletedAtDate && ISO_DATE_RE.test(String(obj.deletedAtDate)) ? String(obj.deletedAtDate) : null,
+            sortOrder: Number(obj.sortOrder) || 0,
+            createdAtMillis: Number(obj.createdAtMillis) || 0
+          }
+        };
+      }
+      if (obj.kind === 'score') {
+        const sc = Math.round(Number(obj.score));
+        if (!obj.categoryId || !ISO_DATE_RE.test(String(obj.dateIso || '')) || sc < 1 || sc > 10) return null;
+        return {
+          kind: 'score',
+          value: {
+            categoryId: String(obj.categoryId),
+            dateIso: String(obj.dateIso),
+            score: sc,
+            updatedAtMillis: Math.max(0, Number(obj.updatedAtMillis) || 0)
+          }
+        };
+      }
+      if (obj.kind === 'note') {
+        if (!ISO_DATE_RE.test(String(obj.dateIso || '')) || !String(obj.note || '').trim()) return null;
+        return {
+          kind: 'note',
+          value: {
+            dateIso: String(obj.dateIso),
+            note: String(obj.note),
+            updatedAtMillis: Math.max(0, Number(obj.updatedAtMillis) || 0)
+          }
+        };
+      }
+      if (obj.kind === 'preferences') {
+        return {
+          kind: 'preferences',
+          value: {
+            warmDarkMode: Boolean(obj.warmDarkMode),
+            updatedAtMillis: Math.max(0, Number(obj.updatedAtMillis) || 0)
+          }
+        };
+      }
+      return null;
+    }
+
+    function sortCategoriesInPlace() {
+      store.categories.sort((a, b) =>
+        (b.isCore - a.isCore) || (a.sortOrder - b.sortOrder) || (a.createdAtMillis - b.createdAtMillis)
+      );
+    }
+
+    async function performFullCloudSync() {
+      if (!cloud.user || !cloud.keys || cloud.vaultState !== 'unlocked' || !cloud.db || !cloud.sdk) return;
+      const { collection, getDocs } = cloud.sdk.fsMod;
+      const uid = cloud.user.uid;
+      const keys = cloud.keys;
+      cloud.status = 'syncing';
+      cloud.errorMessage = null;
+      updateSyncButtonUi();
+
+      try {
+        const snap = await getDocs(collection(cloud.db, 'users', uid, 'records'));
+        const remoteCatMap = new Map();
+        const remoteScoreMap = new Map();
+        const remoteNoteMap = new Map();
+        let remotePrefs = null;
+
+        for (const d of snap.docs) {
+          cloud.knownRecordIds.add(d.id);
+          const decoded = await decryptRecordDoc(keys, d);
+          if (!decoded) continue;
+          if (decoded.kind === 'category') {
+            remoteCatMap.set(decoded.value.id, decoded.value);
+            cloud.recordIndex.set(d.id, { kind: 'category', id: decoded.value.id, isCore: decoded.value.isCore });
+          } else if (decoded.kind === 'score') {
+            remoteScoreMap.set(scoreDocId(decoded.value.dateIso, decoded.value.categoryId), decoded.value);
+            cloud.recordIndex.set(d.id, { kind: 'score', categoryId: decoded.value.categoryId, dateIso: decoded.value.dateIso });
+          } else if (decoded.kind === 'note') {
+            remoteNoteMap.set(decoded.value.dateIso, decoded.value);
+            cloud.recordIndex.set(d.id, { kind: 'note', dateIso: decoded.value.dateIso });
+          } else if (decoded.kind === 'preferences') {
+            remotePrefs = decoded.value;
+            cloud.recordIndex.set(d.id, { kind: 'preferences' });
+          }
+        }
+
+        // 1. Merge & push categories
+        const localCatMap = new Map(store.categories.map(c => [c.id, c]));
+        for (const [id, remote] of remoteCatMap.entries()) {
+          const local = localCatMap.get(id);
+          if (!local || (!local.isCore && (remote.isDeleted || JSON.stringify(local) !== JSON.stringify(remote)))) {
+            localCatMap.set(id, remote);
+          }
+        }
+        CORE_CATEGORIES.forEach(c => { if (!localCatMap.has(c.id)) localCatMap.set(c.id, { ...c }); });
+        store.categories = Array.from(localCatMap.values());
+        sortCategoriesInPlace();
+
+        for (const local of store.categories) {
+          const remote = remoteCatMap.get(local.id);
+          if (!remote || (local.isDeleted && !remote.isDeleted)) {
+            await pushCategoryToCloud(local);
+          }
+        }
+
+        // 2. Merge & push scores
+        const localScoreMap = new Map(store.dailyScores.map(s => [scoreDocId(s.dateIso, s.categoryId), s]));
+        for (const [id, remote] of remoteScoreMap.entries()) {
+          const local = localScoreMap.get(id);
+          if (!local || remote.updatedAtMillis > local.updatedAtMillis) {
+            localScoreMap.set(id, remote);
+          }
+        }
+        store.dailyScores = Array.from(localScoreMap.values());
+        for (const local of store.dailyScores) {
+          const id = scoreDocId(local.dateIso, local.categoryId);
+          const remote = remoteScoreMap.get(id);
+          if (!remote || local.updatedAtMillis > remote.updatedAtMillis) {
+            await pushScoreToCloud(local);
+          }
+        }
+
+        // 3. Merge & push notes
+        const localNoteMap = new Map(store.dailyNotes.map(n => [n.dateIso, n]));
+        for (const [dateIso, remote] of remoteNoteMap.entries()) {
+          const local = localNoteMap.get(dateIso);
+          if (!local || remote.updatedAtMillis > local.updatedAtMillis) {
+            localNoteMap.set(dateIso, remote);
+          }
+        }
+        store.dailyNotes = Array.from(localNoteMap.values());
+        for (const local of store.dailyNotes) {
+          if (!local.note.trim()) continue;
+          const remote = remoteNoteMap.get(local.dateIso);
+          if (!remote || local.updatedAtMillis > remote.updatedAtMillis) {
+            await pushNoteToCloud(local);
+          }
+        }
+
+        // 4. Preferences
+        if (remotePrefs) {
+          if (typeof remotePrefs.warmDarkMode === 'boolean' && remotePrefs.warmDarkMode !== store.warmDarkMode) {
+            store.warmDarkMode = remotePrefs.warmDarkMode;
+            applyTheme();
+          }
+        } else {
+          await pushThemeToCloud(store.warmDarkMode);
+        }
+
+        saveStore(store);
+        cloud.status = 'synced';
+        cloud.errorMessage = null;
+        updateSyncButtonUi();
+        render();
+        refreshBackupModalIfOpen();
+      } catch (err) {
+        console.error('Full encrypted cloud sync error:', err);
+        cloud.status = 'error';
+        cloud.errorMessage = err && err.message ? err.message : 'Sync failed.';
+        updateSyncButtonUi();
+        refreshBackupModalIfOpen();
+      }
+    }
+
+    async function beginUnlockedCloudSync(user) {
+      cloud.unsubscribers.forEach(unsub => { try { unsub(); } catch (_) {} });
+      cloud.unsubscribers = [];
+      cloud.vaultState = 'unlocked';
+      cloud.status = 'syncing';
+      cloud.errorMessage = null;
+      updateSyncButtonUi();
+      refreshBackupModalIfOpen();
+
+      await wipeLegacyPlaintextCollections(user.uid);
+      await performFullCloudSync();
+      if (!cloud.user || cloud.user.uid !== user.uid || !cloud.keys || cloud.vaultState !== 'unlocked') return;
+
+      const { collection, onSnapshot } = cloud.sdk.fsMod;
+      const uid = user.uid;
+      const keys = cloud.keys;
+
+      const unsubRecords = onSnapshot(collection(cloud.db, 'users', uid, 'records'), async (snap) => {
+        if (!cloud.user || cloud.user.uid !== uid || cloud.vaultState !== 'unlocked') return;
+        const remoteDocIds = new Set();
+        const catById = new Map(store.categories.map(c => [c.id, c]));
+        const scoreById = new Map(store.dailyScores.map(s => [scoreDocId(s.dateIso, s.categoryId), s]));
+        const noteByDate = new Map(store.dailyNotes.map(n => [n.dateIso, n]));
+        let changed = false;
+        let themeChanged = false;
+
+        for (const d of snap.docs) {
+          remoteDocIds.add(d.id);
+          cloud.knownRecordIds.add(d.id);
+          const decoded = await decryptRecordDoc(keys, d);
+          if (!decoded) continue;
+
+          if (decoded.kind === 'category') {
+            const cat = decoded.value;
+            cloud.recordIndex.set(d.id, { kind: 'category', id: cat.id, isCore: cat.isCore });
+            const prev = catById.get(cat.id);
+            if (!prev || (!prev.isCore && JSON.stringify(prev) !== JSON.stringify(cat))) {
+              catById.set(cat.id, cat);
+              changed = true;
+            }
+          } else if (decoded.kind === 'score') {
+            const sc = decoded.value;
+            const key = scoreDocId(sc.dateIso, sc.categoryId);
+            cloud.recordIndex.set(d.id, { kind: 'score', categoryId: sc.categoryId, dateIso: sc.dateIso });
+            const prev = scoreById.get(key);
+            if (!prev || sc.updatedAtMillis > prev.updatedAtMillis || (sc.updatedAtMillis === prev.updatedAtMillis && sc.score !== prev.score)) {
+              scoreById.set(key, sc);
+              changed = true;
+            }
+          } else if (decoded.kind === 'note') {
+            const nt = decoded.value;
+            cloud.recordIndex.set(d.id, { kind: 'note', dateIso: nt.dateIso });
+            const prev = noteByDate.get(nt.dateIso);
+            if (!prev || nt.updatedAtMillis > prev.updatedAtMillis || (nt.updatedAtMillis === prev.updatedAtMillis && nt.note !== prev.note)) {
+              noteByDate.set(nt.dateIso, nt);
+              changed = true;
+            }
+          } else if (decoded.kind === 'preferences') {
+            cloud.recordIndex.set(d.id, { kind: 'preferences' });
+            if (typeof decoded.value.warmDarkMode === 'boolean' && decoded.value.warmDarkMode !== store.warmDarkMode) {
+              store.warmDarkMode = decoded.value.warmDarkMode;
+              themeChanged = true;
+              changed = true;
+            }
+          }
+        }
+
+        if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
+          for (const [docId, refMeta] of Array.from(cloud.recordIndex.entries())) {
+            if (!remoteDocIds.has(docId)) {
+              cloud.knownRecordIds.delete(docId);
+              cloud.recordIndex.delete(docId);
+              if (refMeta.kind === 'category' && !refMeta.isCore) {
+                if (catById.delete(refMeta.id)) changed = true;
+              } else if (refMeta.kind === 'score') {
+                if (scoreById.delete(scoreDocId(refMeta.dateIso, refMeta.categoryId))) changed = true;
+              } else if (refMeta.kind === 'note') {
+                if (noteByDate.delete(refMeta.dateIso)) changed = true;
+              }
+            }
+          }
+        }
+
+        if (changed) {
+          store.categories = Array.from(catById.values());
+          sortCategoriesInPlace();
+          store.dailyScores = Array.from(scoreById.values());
+          store.dailyNotes = Array.from(noteByDate.values());
+          if (themeChanged) applyTheme();
+          saveStore(store);
+          render();
+        }
+        cloud.status = 'synced';
+        cloud.errorMessage = null;
+        updateSyncButtonUi();
+      }, (err) => {
+        console.error('Encrypted records listener error:', err);
+        cloud.status = 'error';
+        cloud.errorMessage = err.message;
+        updateSyncButtonUi();
+      });
+
+      cloud.unsubscribers.push(unsubRecords);
+    }
+
+    async function handleWebGoogleSignIn() {
+      if (cloud.authInProgress) return;
+      cloud.authInProgress = true;
+      openBackupModal();
+      const loaded = await ensureFirebaseSdk();
+      if (!loaded || !cloud.auth || !cloud.sdk) {
+        cloud.authInProgress = false;
+        showToast('Cloud sign-in requires an internet connection.');
+        openBackupModal();
+        return;
+      }
+      const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = cloud.sdk.authMod;
+      const provider = new GoogleAuthProvider();
+      try {
+        const result = await signInWithPopup(cloud.auth, provider);
+        cloud.authInProgress = false;
+        if (result && result.user) {
+          showToast(`Signed in as ${result.user.email || result.user.displayName || 'Google account'}`);
+          openBackupModal();
+        }
+      } catch (err) {
+        cloud.authInProgress = false;
+        const code = err && err.code ? err.code : '';
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+          await signInWithRedirect(cloud.auth, provider);
+          return;
+        }
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+          openBackupModal();
+          return;
+        }
+        if (code === 'auth/unauthorized-domain') {
+          cloud.errorMessage = `Add "${location.hostname}" under Firebase Console → Authentication → Settings → Authorized domains.`;
+          showToast(`Authorize "${location.hostname}" in Firebase Auth settings.`);
+        } else {
+          cloud.errorMessage = err && err.message ? err.message : 'Google Sign-In failed.';
+          showToast('Sign-in failed. Please try again.');
+        }
+        openBackupModal();
+      }
+    }
+
+    async function handleWebSignOut() {
+      commitCheckInDraft(false);
+      commitNoteDraft(false);
+      stopCloudSync(true);
+      if (cloud.auth && cloud.sdk) {
+        try { await cloud.sdk.authMod.signOut(cloud.auth); } catch (_) {}
+      }
+      showToast('Signed out — local journal kept, encryption key cleared');
+      openBackupModal();
+    }
+
     function hasUnsavedCheckIn() {
       for (const [catId, val] of ui.draftCheckInScores.entries()) {
         if (getScore(catId, ui.selectedDate) !== val) return true;
@@ -571,11 +1541,13 @@
       if (idx >= 0) store.dailyScores[idx] = entry;
       else store.dailyScores.push(entry);
       saveStore(store);
+      pushScoreToCloud(entry);
     }
 
     function clearScore(catId, dateIso) {
       store.dailyScores = store.dailyScores.filter(s => !(s.categoryId === catId && s.dateIso === dateIso));
       saveStore(store);
+      deleteScoreFromCloud(catId, dateIso);
     }
 
     function getNote(dateIso) {
@@ -587,7 +1559,11 @@
       const trimmed = text.trim();
       store.dailyNotes = store.dailyNotes.filter(n => n.dateIso !== dateIso);
       if (trimmed.length > 0) {
-        store.dailyNotes.push({ dateIso, note: text, updatedAtMillis: Date.now() });
+        const entry = { dateIso, note: text, updatedAtMillis: Date.now() };
+        store.dailyNotes.push(entry);
+        pushNoteToCloud(entry);
+      } else {
+        deleteNoteFromCloud(dateIso);
       }
       saveStore(store);
     }
@@ -598,13 +1574,16 @@
       if (!cat || cat.isCore) return;
       const days = loggedDaysCount(catId);
       if (days <= 1 || alsoRemoveHistory) {
+        const scoreDates = store.dailyScores.filter(s => s.categoryId === catId).map(s => s.dateIso);
         store.categories = store.categories.filter(c => c.id !== catId);
         store.dailyScores = store.dailyScores.filter(s => s.categoryId !== catId);
+        deleteCategoryFromCloud(catId, scoreDates);
         showToast(`Deleted "${cat.name}" and removed its data`);
       } else {
         cat.isDeleted = true;
         cat.isArchived = false;
         cat.deletedAtDate = todayIso();
+        pushCategoryToCloud(cat);
         showToast(`Deleted "${cat.name}" (past history kept)`);
       }
       saveStore(store);
@@ -614,11 +1593,14 @@
     function clearCategoryHistory(catId) {
       const cat = store.categories.find(c => c.id === catId);
       if (!cat || cat.isCore) return;
+      const scoreDates = store.dailyScores.filter(s => s.categoryId === catId).map(s => s.dateIso);
       store.dailyScores = store.dailyScores.filter(s => s.categoryId !== catId);
       if (cat.isDeleted) {
         store.categories = store.categories.filter(c => c.id !== catId);
+        deleteCategoryFromCloud(catId, scoreDates);
         showToast(`Cleared history and removed "${cat.name}"`);
       } else {
+        scoreDates.forEach(d => deleteScoreFromCloud(catId, d));
         showToast(`Cleared historical data for "${cat.name}"`);
       }
       saveStore(store);
@@ -768,15 +1750,21 @@
       if (applyThemePref && payload.warmDarkMode !== null) {
         store.warmDarkMode = payload.warmDarkMode;
         applyTheme();
+        pushThemeToCloud(store.warmDarkMode);
       }
       saveStore(store);
+      if (cloud.user && cloud.keys && cloud.vaultState === 'unlocked') performFullCloudSync();
       showToast(`Merged ${catsAdded} categories, ${scoresMerged} scores, ${notesMerged} notes`);
       render();
     }
 
     // ---- Modal Helpers ----
-    function closeModal() { document.getElementById('modal-root').replaceChildren(); }
-    function showModal(contentNode) {
+    function closeModal() {
+      backupModalOpen = false;
+      document.getElementById('modal-root').replaceChildren();
+    }
+    function showModal(contentNode, isBackupModal = false) {
+      backupModalOpen = Boolean(isBackupModal);
       const root = document.getElementById('modal-root');
       root.replaceChildren(
         el('div', { class: 'modal-backdrop', onClick: (e) => { if (e.target === e.currentTarget) closeModal(); } }, [
@@ -823,15 +1811,18 @@
               editingCat.name = name;
               editingCat.reflectionCue = cueInput.value.trim();
               editingCat.colorHex = selectedHex;
+              pushCategoryToCloud(editingCat);
               showToast(`Updated "${name}"`);
             } else {
               const nextSort = Math.max(3, ...store.categories.map(c => c.sortOrder || 0)) + 1;
-              store.categories.push({
+              const created = {
                 id: 'custom_' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '_' + Math.random().toString(36).slice(2)),
                 name, reflectionCue: cueInput.value.trim(), colorHex: selectedHex,
                 isCore: false, isArchived: false, isDeleted: false, deletedAtDate: null,
                 sortOrder: nextSort, createdAtMillis: Date.now()
-              });
+              };
+              store.categories.push(created);
+              pushCategoryToCloud(created);
               showToast(`Added "${name}"`);
             }
             saveStore(store);
@@ -888,20 +1879,225 @@
     }
 
     function openBackupModal() {
+      let cloudCard;
+      if (!cloud.user) {
+        cloudCard = el('div', { class: 'card', style: { boxShadow: 'none' } }, [
+          el('div', { class: 'stack', style: { gap: '8px' } }, [
+            el('strong', { text: 'End-to-End Encrypted Cloud Sync (Optional)' }),
+            el('div', { class: 'small', text: 'Your journal works 100% offline on this device. Sign in with Google to sync across Android, iPhone, Mac, and PC—on your first sign-in you will create a personal sync passphrase that encrypts all categories, scores, dates, and reflections on your device before upload so neither the app owner nor any database admin can read them.' }),
+            cloud.errorMessage && el('div', { class: 'small', style: { color: 'var(--error)' }, text: cloud.errorMessage }),
+            el('button', {
+              class: 'btn btn-primary',
+              disabled: cloud.authInProgress,
+              text: cloud.authInProgress ? 'Signing in…' : 'Sign in with Google',
+              onClick: handleWebGoogleSignIn
+            })
+          ])
+        ]);
+      } else if (cloud.vaultState === 'checking') {
+        cloudCard = el('div', { class: 'card', style: { boxShadow: 'none' } }, [
+          el('div', { class: 'stack', style: { gap: '8px' } }, [
+            el('strong', { text: cloud.user.displayName || cloud.user.email || 'Google Account' }),
+            el('div', { class: 'small', text: 'Checking your encrypted vault…' }),
+            el('button', { class: 'btn btn-secondary', text: 'Sign Out', onClick: handleWebSignOut })
+          ])
+        ]);
+      } else if (cloud.vaultState === 'needs_setup') {
+        let showPass = false;
+        const passInput = el('input', { type: 'password', placeholder: 'Create passphrase (min. 8 characters)', autocomplete: 'new-password' });
+        const confirmInput = el('input', { type: 'password', placeholder: 'Confirm sync passphrase', autocomplete: 'new-password' });
+        const localErr = el('div', { class: 'small', style: { color: 'var(--error)', display: cloud.errorMessage ? 'block' : 'none' }, text: cloud.errorMessage || '' });
+        const toggleBtn = el('button', {
+          type: 'button',
+          class: 'btn btn-ghost',
+          style: { alignSelf: 'flex-start', padding: '4px 8px', minHeight: '32px', fontSize: '0.8rem' },
+          text: 'Show passphrase',
+          onClick: () => {
+            showPass = !showPass;
+            passInput.type = showPass ? 'text' : 'password';
+            confirmInput.type = showPass ? 'text' : 'password';
+            toggleBtn.textContent = showPass ? 'Hide passphrase' : 'Show passphrase';
+          }
+        });
+
+        const submitSetup = async () => {
+          const p1 = passInput.value;
+          const p2 = confirmInput.value;
+          if (p1.length < 8) {
+            localErr.textContent = 'Passphrase must be at least 8 characters.';
+            localErr.style.display = 'block';
+            return;
+          }
+          if (p1 !== p2) {
+            localErr.textContent = 'Passphrases do not match.';
+            localErr.style.display = 'block';
+            return;
+          }
+          localErr.style.display = 'none';
+          const res = await setupWebPassphrase(p1);
+          if (res && res.error) {
+            localErr.textContent = res.error;
+            localErr.style.display = 'block';
+          }
+        };
+
+        cloudCard = el('div', { class: 'card', style: { boxShadow: 'none', borderColor: 'var(--terracotta)' } }, [
+          el('div', { class: 'stack', style: { gap: '10px' } }, [
+            el('div', { class: 'row-between' }, [
+              el('strong', { text: 'Create Your Sync Passphrase' }),
+              el('span', { class: 'badge badge-primary', text: 'Zero-Knowledge E2EE' })
+            ]),
+            cloud.user.email && el('div', { class: 'small', text: `Signed in as ${cloud.user.email}` }),
+            el('div', { class: 'card card-soft stack', style: { boxShadow: 'none', padding: '12px', gap: '6px' } }, [
+              el('div', { class: 'small', style: { color: 'var(--ink)' }, text: '• Encrypted on your device: All categories, daily scores, dates, and reflections are encrypted before uploading—neither the app owner nor any database admin can read your journal.' }),
+              el('div', { class: 'small', style: { color: 'var(--ink)' }, text: '• Needed on additional devices: Enter this same passphrase once whenever you sign in on another phone, tablet, or computer to unlock and sync your entries.' }),
+              el('div', { class: 'small', style: { color: 'var(--terracotta)', fontWeight: '600' }, text: '• Save it safely: Store your passphrase in a password manager or safe place. Because nobody holds your key, it cannot be reset or recovered if forgotten.' })
+            ]),
+            passInput,
+            confirmInput,
+            toggleBtn,
+            localErr,
+            el('div', { class: 'row' }, [
+              el('button', {
+                class: 'btn btn-primary',
+                style: { flex: '1' },
+                disabled: cloud.vaultBusy,
+                text: cloud.vaultBusy ? 'Encrypting & Syncing…' : 'Enable Encrypted Sync',
+                onClick: submitSetup
+              }),
+              el('button', {
+                class: 'btn btn-secondary',
+                text: 'Sign Out',
+                disabled: cloud.vaultBusy,
+                onClick: handleWebSignOut
+              })
+            ])
+          ])
+        ]);
+      } else if (cloud.vaultState === 'needs_unlock') {
+        let showPass = false;
+        const passInput = el('input', { type: 'password', placeholder: 'Enter your sync passphrase', autocomplete: 'current-password' });
+        const localErr = el('div', { class: 'small', style: { color: 'var(--error)', display: cloud.errorMessage ? 'block' : 'none' }, text: cloud.errorMessage || '' });
+        const toggleBtn = el('button', {
+          type: 'button',
+          class: 'btn btn-ghost',
+          style: { alignSelf: 'flex-start', padding: '4px 8px', minHeight: '32px', fontSize: '0.8rem' },
+          text: 'Show passphrase',
+          onClick: () => {
+            showPass = !showPass;
+            passInput.type = showPass ? 'text' : 'password';
+            toggleBtn.textContent = showPass ? 'Hide passphrase' : 'Show passphrase';
+          }
+        });
+
+        const submitUnlock = async () => {
+          const p = passInput.value;
+          if (!p) {
+            localErr.textContent = 'Enter your sync passphrase to unlock.';
+            localErr.style.display = 'block';
+            return;
+          }
+          localErr.style.display = 'none';
+          const res = await unlockWebVault(p);
+          if (res && res.error) {
+            localErr.textContent = res.error;
+            localErr.style.display = 'block';
+          }
+        };
+        passInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitUnlock(); });
+
+        cloudCard = el('div', { class: 'card', style: { boxShadow: 'none', borderColor: 'var(--terracotta)' } }, [
+          el('div', { class: 'stack', style: { gap: '10px' } }, [
+            el('div', { class: 'row-between' }, [
+              el('strong', { text: 'Unlock Encrypted Journal' }),
+              el('span', { class: 'badge badge-primary', text: 'Locked 🔒' })
+            ]),
+            cloud.user.email && el('div', { class: 'small', text: `Signed in as ${cloud.user.email}` }),
+            el('div', { class: 'small', text: 'Enter the personal sync passphrase you created on your first device to decrypt and sync your cloud journal here. Because your entries are end-to-end encrypted, nobody—including admins—can reset or recover a forgotten passphrase.' }),
+            passInput,
+            toggleBtn,
+            localErr,
+            el('div', { class: 'row' }, [
+              el('button', {
+                class: 'btn btn-primary',
+                style: { flex: '1' },
+                disabled: cloud.vaultBusy,
+                text: cloud.vaultBusy ? 'Decrypting…' : 'Unlock & Sync',
+                onClick: submitUnlock
+              }),
+              el('button', {
+                class: 'btn btn-secondary',
+                text: 'Sign Out',
+                disabled: cloud.vaultBusy,
+                onClick: handleWebSignOut
+              })
+            ])
+          ])
+        ]);
+      } else {
+        cloudCard = el('div', { class: 'card', style: { boxShadow: 'none', borderColor: 'var(--sage)' } }, [
+          el('div', { class: 'stack', style: { gap: '8px' } }, [
+            el('div', { class: 'row-between' }, [
+              el('strong', { text: cloud.user.displayName || cloud.user.email || 'Google Account' }),
+              el('span', {
+                class: 'badge',
+                style: {
+                  background: cloud.status === 'error' ? 'var(--error-soft)' : 'var(--terracotta-soft)',
+                  color: cloud.status === 'error' ? 'var(--error)' : 'var(--sage)'
+                },
+                text: cloud.status === 'syncing' ? 'Syncing…' : (cloud.status === 'error' ? 'Sync issue' : 'End-to-End Encrypted')
+              })
+            ]),
+            cloud.user.email && el('div', { class: 'small', text: cloud.user.email }),
+            el('div', { class: 'small', style: { color: 'var(--sage)', fontWeight: '600' }, text: '🔒 End-to-End Encrypted · Private to You (unreadable by database admins)' }),
+            cloud.errorMessage && el('div', { class: 'small', style: { color: 'var(--error)' }, text: cloud.errorMessage }),
+            el('div', { class: 'row' }, [
+              el('button', {
+                class: 'btn btn-primary',
+                style: { flex: '1' },
+                disabled: cloud.status === 'syncing',
+                text: 'Sync Now',
+                onClick: async () => {
+                  commitCheckInDraft(false);
+                  commitNoteDraft(false);
+                  await performFullCloudSync();
+                  showToast('Encrypted journal synced across devices');
+                  openBackupModal();
+                }
+              }),
+              el('button', {
+                class: 'btn btn-secondary',
+                style: { flex: '1' },
+                text: 'Sign Out',
+                onClick: handleWebSignOut
+              })
+            ]),
+            el('div', { class: 'small', text: 'Signing out keeps your local journal on this device and removes the cached encryption key.' })
+          ])
+        ]);
+      }
+
+      const statusBanner = !cloud.user
+        ? 'Stored locally in your browser · No sign-in required'
+        : (cloud.vaultState === 'unlocked'
+            ? 'End-to-End Encrypted Cloud Sync active · Private to You'
+            : 'Signed in · Enter sync passphrase to unlock cloud sync');
+
       showModal(el('div', { class: 'stack' }, [
         el('div', { class: 'row-between' }, [
-          el('h2', { text: 'Settings & Local Backup' }),
+          el('h2', { text: 'Settings, Cloud Sync & Backup' }),
           el('button', { class: 'btn btn-ghost', text: 'Close', onClick: closeModal })
         ]),
         el('div', { class: 'card card-soft', style: { boxShadow: 'none', padding: '14px' } }, [
-          el('div', { style: { fontWeight: '600', fontSize: '0.9rem' }, text: 'Stored 100% locally in your browser · No sign-in required' }),
+          el('div', { style: { fontWeight: '600', fontSize: '0.9rem' }, text: statusBanner }),
           el('div', { class: 'small', text: `${store.categories.length} categories · ${store.dailyScores.length} scores · ${store.dailyNotes.length} reflections` })
         ]),
+        cloudCard,
         el('div', { class: 'card', style: { boxShadow: 'none' } }, [
           el('div', { class: 'stack', style: { gap: '8px' } }, [
             el('strong', { text: 'Export Backup (JSON)' }),
             el('div', { class: 'small', text: 'Save all categories, daily scores, reflections, and theme preferences into a portable JSON file (compatible with Samiksha Android & Desktop).' }),
-            el('button', { class: 'btn btn-primary', text: 'Export JSON File', onClick: () => { exportBackupJson(); closeModal(); } })
+            el('button', { class: 'btn btn-secondary', text: 'Export JSON File', onClick: () => { exportBackupJson(); closeModal(); } })
           ])
         ]),
         el('div', { class: 'card', style: { boxShadow: 'none' } }, [
@@ -916,7 +2112,7 @@
             }})
           ])
         ])
-      ]));
+      ]), true);
     }
 
     function openImportConfirmModal(payload) {
@@ -1601,6 +2797,7 @@
           el('button', { class: 'btn btn-secondary', text: c.isArchived ? 'Restore' : 'Archive', onClick: () => {
             c.isArchived = !c.isArchived;
             saveStore(store);
+            pushCategoryToCloud(c);
             showToast(c.isArchived ? `Archived "${c.name}"` : `Restored "${c.name}"`);
             render();
           }}),
@@ -1635,8 +2832,10 @@
       store.warmDarkMode = !store.warmDarkMode;
       applyTheme();
       saveStore(store);
+      pushThemeToCloud(store.warmDarkMode);
       if (ui.tab === 'trends') render();
     });
+    document.getElementById('btn-sync').addEventListener('click', openBackupModal);
     document.getElementById('btn-backup').addEventListener('click', openBackupModal);
 
     document.getElementById('import-file-input').addEventListener('change', (e) => {
@@ -1679,7 +2878,11 @@
     loadStore().then(loaded => {
       store = loaded;
       applyTheme();
+      updateSyncButtonUi();
       render();
+      if (navigator.onLine) {
+        ensureFirebaseSdk();
+      }
     });
   })();
   </script>

@@ -9,6 +9,9 @@ import com.example.data.SamikshaBackupPayload
 import com.example.data.SamikshaBackupSerializer
 import com.example.data.SamikshaRepository
 import com.example.data.ThemePreferencesRepository
+import com.example.data.cloud.CloudAccountState
+import com.example.data.cloud.GoogleSignInOutcome
+import com.example.data.cloud.SamikshaCloudSync
 import com.example.data.local.CategoryEntity
 import com.example.data.local.DailyNoteEntity
 import com.example.data.local.DailyScoreEntity
@@ -32,12 +35,14 @@ private data class LocalNavState(
     val hiddenCategoryIdsInChart: Set<String> = emptySet(),
     val selectedDetailCategoryId: String? = null,
     val pendingImportPayload: SamikshaBackupPayload? = null,
+    val isAuthInProgress: Boolean = false,
     val snackbarMessage: String? = null
 )
 
 class SamikshaViewModel(
     private val repository: SamikshaRepository,
-    private val themePreferencesRepository: ThemePreferencesRepository
+    private val themePreferencesRepository: ThemePreferencesRepository,
+    private val cloudSync: SamikshaCloudSync
 ) : ViewModel() {
 
     private val navState = MutableStateFlow(LocalNavState())
@@ -48,19 +53,27 @@ class SamikshaViewModel(
         }
     }
 
-    val uiState: StateFlow<SamikshaUiState> = combine(
+    private val localDataFlow = combine(
         repository.allCategories,
         repository.allScores,
         repository.allNotes,
-        themePreferencesRepository.isWarmDarkMode,
-        navState
-    ) { categories, scores, notes, isDark, nav ->
+        themePreferencesRepository.isWarmDarkMode
+    ) { categories, scores, notes, isDark ->
+        LocalDataSnapshot(categories, scores, notes, isDark)
+    }
+
+    val uiState: StateFlow<SamikshaUiState> = combine(
+        localDataFlow,
+        navState,
+        cloudSync.accountState
+    ) { local, nav, cloudAccount ->
         buildUiState(
-            categories = categories,
-            scores = scores,
-            notes = notes,
-            isDark = isDark,
-            nav = nav
+            categories = local.categories,
+            scores = local.scores,
+            notes = local.notes,
+            isDark = local.isDark,
+            nav = nav,
+            cloudAccount = cloudAccount
         )
     }.stateIn(
         scope = viewModelScope,
@@ -80,7 +93,81 @@ class SamikshaViewModel(
         val next = !uiState.value.isWarmDarkMode
         viewModelScope.launch {
             themePreferencesRepository.setWarmDarkMode(next)
+            cloudSync.pushWarmDarkModeAsync(next)
         }
+    }
+
+    fun setAuthInProgress(inProgress: Boolean) {
+        navState.update { it.copy(isAuthInProgress = inProgress) }
+    }
+
+    fun handleGoogleSignInOutcome(outcome: GoogleSignInOutcome) {
+        navState.update { it.copy(isAuthInProgress = false) }
+        when (outcome) {
+            is GoogleSignInOutcome.Success -> {
+                val user = outcome.user
+                cloudSync.startSyncForUser(
+                    uid = user.uid,
+                    displayName = user.displayName,
+                    email = user.email
+                )
+                val label = user.email ?: user.displayName ?: "your Google account"
+                showSnackbar("Signed in as $label")
+            }
+            GoogleSignInOutcome.Cancelled -> Unit
+            is GoogleSignInOutcome.Failure -> {
+                showSnackbar(outcome.message)
+            }
+        }
+    }
+
+    fun setupEncryptionPassphrase(passphrase: String) {
+        viewModelScope.launch {
+            navState.update { it.copy(isAuthInProgress = true) }
+            val result = cloudSync.setupNewPassphrase(passphrase)
+            navState.update { it.copy(isAuthInProgress = false) }
+            result.onSuccess {
+                showSnackbar("End-to-end encryption enabled — syncing privately")
+            }.onFailure { err ->
+                showSnackbar(err.localizedMessage ?: "Could not enable encryption.")
+            }
+        }
+    }
+
+    fun unlockEncryptionVault(passphrase: String) {
+        viewModelScope.launch {
+            navState.update { it.copy(isAuthInProgress = true) }
+            val result = cloudSync.unlockVaultWithPassphrase(passphrase)
+            navState.update { it.copy(isAuthInProgress = false) }
+            result.onSuccess {
+                showSnackbar("Encrypted journal unlocked — syncing across devices")
+            }.onFailure { err ->
+                showSnackbar(err.localizedMessage ?: "Incorrect passphrase.")
+            }
+        }
+    }
+
+    fun triggerManualCloudSync() {
+        flushPendingCheckInScores(showToast = false)
+        flushPendingNote(showToast = false)
+        cloudSync.triggerManualSync()
+        showSnackbar("Syncing your encrypted journal…")
+    }
+
+    fun stopCloudSyncBeforeSignOut() {
+        flushPendingCheckInScores(showToast = false)
+        flushPendingNote(showToast = false)
+        cloudSync.stopSync(clearLocalVaultKey = true)
+    }
+
+    fun onSignedOut() {
+        navState.update { it.copy(isAuthInProgress = false) }
+        showSnackbar("Signed out — local journal remains saved on this device")
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        cloudSync.close()
     }
 
     fun selectDate(date: JournalDate) {
@@ -376,7 +463,9 @@ class SamikshaViewModel(
             val summary = repository.mergeBackup(payload)
             if (applyThemePreference && payload.warmDarkMode != null) {
                 themePreferencesRepository.setWarmDarkMode(payload.warmDarkMode)
+                cloudSync.pushWarmDarkModeAsync(payload.warmDarkMode)
             }
+            cloudSync.pushAllLocalDataAsync()
             showSnackbar(
                 "Merged ${summary.categoriesAdded} categories, ${summary.scoresMerged} scores, ${summary.notesMerged} notes"
             )
@@ -392,7 +481,8 @@ class SamikshaViewModel(
         scores: List<DailyScoreEntity>,
         notes: List<DailyNoteEntity>,
         isDark: Boolean,
-        nav: LocalNavState
+        nav: LocalNavState,
+        cloudAccount: CloudAccountState
     ): SamikshaUiState {
         val today = JournalDate.today()
         val selectedDate = if (nav.selectedDate > today) today else nav.selectedDate
@@ -635,6 +725,8 @@ class SamikshaViewModel(
             totalCategoriesCount = categories.size,
             totalScoresCount = scores.size,
             totalNotesCount = notes.count { it.note.isNotBlank() },
+            cloudAccount = cloudAccount,
+            isAuthInProgress = nav.isAuthInProgress,
             pendingImportPayload = nav.pendingImportPayload,
             snackbarMessage = nav.snackbarMessage
         )
@@ -642,11 +734,20 @@ class SamikshaViewModel(
 
     class Factory(
         private val repository: SamikshaRepository,
-        private val themePreferencesRepository: ThemePreferencesRepository
+        private val themePreferencesRepository: ThemePreferencesRepository,
+        private val cloudSync: SamikshaCloudSync
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SamikshaViewModel(repository, themePreferencesRepository) as T
+            return SamikshaViewModel(repository, themePreferencesRepository, cloudSync) as T
         }
     }
 }
+
+private data class LocalDataSnapshot(
+    val categories: List<CategoryEntity>,
+    val scores: List<DailyScoreEntity>,
+    val notes: List<DailyNoteEntity>,
+    val isDark: Boolean
+)
+

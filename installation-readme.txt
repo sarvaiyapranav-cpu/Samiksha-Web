@@ -106,4 +106,28 @@ If you ever want to swap in different artwork, simply replace those three PNG
 files using the exact same filenames and pixel dimensions (180x180, 192x192,
 and 512x512) and redeploy. For iOS, keep apple-touch-icon.png opaque (no
 transparent corners), as iOS applies its own rounded icon mask automatically.
+
+--------------------------------------------------------------------------------
+STEP 5: OPTIONAL END-TO-END ENCRYPTED MULTI-DEVICE CLOUD SYNC
+--------------------------------------------------------------------------------
+Samiksha still works 100% locally without signing in. If you want your daily
+scores, reflections, and custom categories to sync automatically across your
+phone, tablet, and computer with zero-knowledge privacy:
+  1. Open Settings / Cloud Sync in Samiksha and tap "Sign in with Google".
+  2. On your first signed-in device, create a personal Sync Passphrase (at least
+     8 characters). All categories, scores, dates, and reflections are encrypted
+     on your device with AES-256-GCM before upload — neither the app owner nor
+     Firebase database admins can read your journal content.
+  3. On any additional device (Android, iPhone, Mac, PC), sign in with the same
+     Google account and enter your Sync Passphrase once to decrypt and sync.
+     Keep your passphrase safe (for example, in a password manager), because no
+     one — including admins — can recover or reset it if forgotten.
+  4. One-time GitHub Pages setup for Google Sign-In on the web:
+     - Open the Firebase Console (https://console.firebase.google.com) for
+       project "gen-lang-client-0356632336".
+     - Go to Authentication -> Settings -> Authorized domains -> Add domain.
+     - Add your GitHub Pages hostname: <your-username>.github.io
+     - Once added, Google Sign-In works seamlessly on GitHub Pages, iOS Safari
+       PWA, desktop browsers, and the Android app.
 ================================================================================
+

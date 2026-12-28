@@ -21,7 +21,11 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.EditCalendar
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.rounded.DarkMode
@@ -60,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.SamikshaBackupSerializer
+import com.example.data.cloud.CloudSyncStatus
+import com.example.data.cloud.GoogleAuthHelper
 import com.example.ui.components.CategoryEditorDialog
 import com.example.ui.components.ClearHistoryDialog
 import com.example.ui.components.ImportMergeConfirmDialog
@@ -145,6 +151,10 @@ fun SamikshaApp(
         }
     }
 
+    LaunchedEffect(Unit) {
+        GoogleAuthHelper.attemptAutoSignIn(context)
+    }
+
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage
         if (message != null) {
@@ -194,6 +204,23 @@ fun SamikshaApp(
                             }
                         },
                         actions = {
+                            IconButton(
+                                onClick = { showSettingsBackupSheet = true },
+                                modifier = Modifier.testTag("cloud_sync_status_button")
+                            ) {
+                                val (cloudIcon, cloudTint) = when (uiState.cloudAccount.status) {
+                                    CloudSyncStatus.SYNCED -> Icons.Outlined.CloudDone to MaterialTheme.colorScheme.secondary
+                                    CloudSyncStatus.SYNCING -> Icons.Outlined.CloudSync to MaterialTheme.colorScheme.primary
+                                    CloudSyncStatus.LOCKED -> Icons.Outlined.Lock to MaterialTheme.colorScheme.primary
+                                    CloudSyncStatus.ERROR -> Icons.Outlined.CloudOff to MaterialTheme.colorScheme.error
+                                    CloudSyncStatus.LOCAL_ONLY -> Icons.Outlined.CloudOff to MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                Icon(
+                                    imageVector = cloudIcon,
+                                    contentDescription = stringResource(R.string.cd_cloud_sync_status),
+                                    tint = cloudTint
+                                )
+                            }
                             IconButton(
                                 onClick = { viewModel.toggleWarmDarkMode() },
                                 modifier = Modifier.testTag("theme_toggle_button")
@@ -379,6 +406,31 @@ fun SamikshaApp(
             totalCategoriesCount = uiState.totalCategoriesCount,
             totalScoresCount = uiState.totalScoresCount,
             totalNotesCount = uiState.totalNotesCount,
+            cloudAccount = uiState.cloudAccount,
+            isAuthInProgress = uiState.isAuthInProgress,
+            onSignInWithGoogle = {
+                coroutineScope.launch {
+                    viewModel.setAuthInProgress(true)
+                    val outcome = GoogleAuthHelper.signInWithGoogle(context)
+                    viewModel.handleGoogleSignInOutcome(outcome)
+                }
+            },
+            onSetupEncryptionPassphrase = { passphrase ->
+                viewModel.setupEncryptionPassphrase(passphrase)
+            },
+            onUnlockEncryptionVault = { passphrase ->
+                viewModel.unlockEncryptionVault(passphrase)
+            },
+            onSyncNow = { viewModel.triggerManualCloudSync() },
+            onSignOut = {
+                coroutineScope.launch {
+                    viewModel.setAuthInProgress(true)
+                    GoogleAuthHelper.signOut(context) {
+                        viewModel.stopCloudSyncBeforeSignOut()
+                    }
+                    viewModel.onSignedOut()
+                }
+            },
             onToggleWarmDarkMode = { viewModel.toggleWarmDarkMode() },
             onExportBackup = {
                 val fileName = "samiksha-backup-${uiState.today.toIsoString()}.json"

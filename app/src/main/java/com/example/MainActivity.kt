@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.SamikshaRepository
 import com.example.data.ThemePreferencesRepository
+import com.example.data.cloud.SamikshaCloudSync
 import com.example.data.local.SamikshaDatabase
 import com.example.ui.SamikshaApp
 import com.example.ui.SamikshaViewModel
@@ -21,9 +22,14 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: SamikshaViewModel by viewModels {
         val db = SamikshaDatabase.getInstance(applicationContext)
-        val repository = SamikshaRepository(db.samikshaDao())
         val themePrefs = ThemePreferencesRepository(applicationContext)
-        SamikshaViewModel.Factory(repository, themePrefs)
+        val cloudSync = SamikshaCloudSync(
+            context = applicationContext,
+            dao = db.samikshaDao(),
+            themePreferencesRepository = themePrefs
+        )
+        val repository = SamikshaRepository(db.samikshaDao(), cloudSync)
+        SamikshaViewModel.Factory(repository, themePrefs, cloudSync)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

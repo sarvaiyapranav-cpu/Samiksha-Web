@@ -122,4 +122,38 @@
     <string name="dialog_import_preview_body">Validated Samiksha backup containing %1$d custom categories, %2$d logged scores, and %3$d daily reflections. Existing entries are preserved and newer records are merged safely.</string>
     <string name="dialog_import_apply_theme">Also apply theme preference from backup</string>
     <string name="action_merge_backup">Merge Backup</string>
+
+    <!-- Cloud Sync & Optional Google Sign-In -->
+    <string name="cd_cloud_sync_status">Cloud sync and account settings</string>
+    <string name="settings_cloud_section">Multi-Device Cloud Sync (Optional)</string>
+    <string name="settings_cloud_signed_out_title">Local-Only Mode Active</string>
+    <string name="settings_cloud_signed_out_body">Your journal works offline without an account. Sign in with Google to sync across your devices—on your first sign-in you will create a personal sync passphrase that encrypts all categories, scores, dates, and reflections on your device before upload so neither the app owner nor any database admin can read them.</string>
+    <string name="settings_cloud_sign_in_button">Sign in with Google</string>
+    <string name="settings_cloud_signing_in">Signing in…</string>
+    <string name="settings_cloud_signed_in_badge">Cloud Sync Enabled</string>
+    <string name="settings_cloud_status_syncing">Syncing with cloud…</string>
+    <string name="settings_cloud_status_synced">Synced across devices</string>
+    <string name="settings_cloud_status_error">Sync paused — retrying on next change</string>
+    <string name="settings_cloud_sync_now">Sync Now</string>
+    <string name="settings_cloud_sign_out">Sign Out</string>
+    <string name="settings_cloud_sign_out_note">Signing out clears the encryption key from this device while keeping your local journal safely saved.</string>
+    <string name="settings_e2ee_badge">End-to-End Encrypted · Private to You</string>
+    <string name="settings_e2ee_setup_title">Create Your Sync Passphrase</string>
+    <string name="settings_e2ee_setup_body">Set a personal passphrase to turn on zero-knowledge end-to-end encryption for your cloud journal:</string>
+    <string name="settings_e2ee_info_encrypted">• Encrypted on your device: All categories, daily scores, dates, and reflections are encrypted before uploading—neither the app owner nor database admins can read your journal.</string>
+    <string name="settings_e2ee_info_devices">• Needed on additional devices: Enter this same passphrase once whenever you sign in on another phone, tablet, or computer to unlock and sync your entries.</string>
+    <string name="settings_e2ee_info_recovery">• Save it safely: Store your passphrase in a password manager or safe place. Because nobody holds your key, it cannot be reset or recovered if forgotten.</string>
+    <string name="settings_e2ee_unlock_title">Unlock Your Encrypted Journal</string>
+    <string name="settings_e2ee_unlock_body">Enter the personal sync passphrase you created on your first device to decrypt and sync your journal here. Because your data is end-to-end encrypted, no one—including admins—can reset or recover a forgotten passphrase.</string>
+    <string name="settings_e2ee_passphrase_label">Sync Passphrase (min. 8 characters)</string>
+    <string name="settings_e2ee_confirm_label">Confirm Sync Passphrase</string>
+    <string name="settings_e2ee_setup_button">Encrypt &amp; Enable Sync</string>
+    <string name="settings_e2ee_unlock_button">Unlock &amp; Sync</string>
+    <string name="settings_e2ee_working">Encrypting…</string>
+    <string name="settings_e2ee_mismatch">Passphrases do not match.</string>
+    <string name="settings_e2ee_too_short">Use at least 8 characters.</string>
+    <string name="settings_e2ee_checking">Checking encrypted vault…</string>
+    <string name="cd_toggle_passphrase_visibility">Toggle passphrase visibility</string>
 </resources>
+
+

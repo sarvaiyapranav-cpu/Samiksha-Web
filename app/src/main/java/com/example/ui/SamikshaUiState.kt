@@ -99,6 +99,8 @@ data class SamikshaUiState(
     val totalCategoriesCount: Int = 0,
     val totalScoresCount: Int = 0,
     val totalNotesCount: Int = 0,
+    val cloudAccount: com.example.data.cloud.CloudAccountState = com.example.data.cloud.CloudAccountState(),
+    val isAuthInProgress: Boolean = false,
     val pendingImportPayload: com.example.data.SamikshaBackupPayload? = null,
     val snackbarMessage: String? = null
 ) {

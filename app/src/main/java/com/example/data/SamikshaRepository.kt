@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.data.cloud.SamikshaCloudSync
 import com.example.data.local.CategoryEntity
 import com.example.data.local.CoreCategorySeeds
 import com.example.data.local.DailyNoteEntity
@@ -15,7 +16,10 @@ enum class DeleteOutcome {
     IGNORED_CORE
 }
 
-class SamikshaRepository(private val dao: SamikshaDao) {
+class SamikshaRepository(
+    private val dao: SamikshaDao,
+    private val cloudSync: SamikshaCloudSync? = null
+) {
 
     val allCategories: Flow<List<CategoryEntity>> = dao.observeAllCategories()
     val allScores: Flow<List<DailyScoreEntity>> = dao.observeAllScores()
@@ -34,20 +38,20 @@ class SamikshaRepository(private val dao: SamikshaDao) {
         val cleanCue = reflectionCue.trim()
         val nextSortOrder = dao.getMaxSortOrder() + 1
         val id = "custom_${UUID.randomUUID()}"
-        dao.upsertCategory(
-            CategoryEntity(
-                id = id,
-                name = cleanName,
-                reflectionCue = cleanCue,
-                colorHex = colorHex,
-                isCore = false,
-                isArchived = false,
-                isDeleted = false,
-                deletedAtDate = null,
-                sortOrder = nextSortOrder,
-                createdAtMillis = System.currentTimeMillis()
-            )
+        val entity = CategoryEntity(
+            id = id,
+            name = cleanName,
+            reflectionCue = cleanCue,
+            colorHex = colorHex,
+            isCore = false,
+            isArchived = false,
+            isDeleted = false,
+            deletedAtDate = null,
+            sortOrder = nextSortOrder,
+            createdAtMillis = System.currentTimeMillis()
         )
+        dao.upsertCategory(entity)
+        cloudSync?.pushCategoryAsync(entity)
         return id
     }
 
@@ -59,11 +63,20 @@ class SamikshaRepository(private val dao: SamikshaDao) {
     ) {
         val existing = dao.getCategoryById(id) ?: return
         if (existing.isCore || existing.isDeleted) return
+        val cleanName = name.trim()
+        val cleanCue = reflectionCue.trim()
         dao.updateCustomCategory(
             id = id,
-            name = name.trim(),
-            reflectionCue = reflectionCue.trim(),
+            name = cleanName,
+            reflectionCue = cleanCue,
             colorHex = colorHex
+        )
+        cloudSync?.pushCategoryAsync(
+            existing.copy(
+                name = cleanName,
+                reflectionCue = cleanCue,
+                colorHex = colorHex
+            )
         )
     }
 
@@ -71,12 +84,14 @@ class SamikshaRepository(private val dao: SamikshaDao) {
         val existing = dao.getCategoryById(id) ?: return
         if (existing.isCore || existing.isDeleted) return
         dao.setCategoryArchived(id, archived = true)
+        cloudSync?.pushCategoryAsync(existing.copy(isArchived = true))
     }
 
     suspend fun restoreCustomCategory(id: String) {
         val existing = dao.getCategoryById(id) ?: return
         if (existing.isCore || existing.isDeleted) return
         dao.setCategoryArchived(id, archived = false)
+        cloudSync?.pushCategoryAsync(existing.copy(isArchived = false))
     }
 
     /**
@@ -97,11 +112,22 @@ class SamikshaRepository(private val dao: SamikshaDao) {
 
         val loggedDays = dao.countLoggedDaysForCategory(id)
         return if (loggedDays <= 1 || removeHistoricalData) {
+            val scoreDates = dao.getAllScoresSnapshot()
+                .filter { it.categoryId == id }
+                .map { it.dateIso }
             dao.hardDeleteCustomCategory(id)
+            cloudSync?.deleteCategoryAsync(id, scoreDates)
             DeleteOutcome.HARD_DELETED
         } else {
             val todayIso = JournalDate.today().toIsoString()
             dao.softDeleteCustomCategory(id = id, deletedAtDate = todayIso)
+            cloudSync?.pushCategoryAsync(
+                existing.copy(
+                    isDeleted = true,
+                    isArchived = false,
+                    deletedAtDate = todayIso
+                )
+            )
             DeleteOutcome.SOFT_DELETED_HISTORY_KEPT
         }
     }
@@ -113,26 +139,32 @@ class SamikshaRepository(private val dao: SamikshaDao) {
     suspend fun clearCustomCategoryHistory(id: String) {
         val existing = dao.getCategoryById(id) ?: return
         if (existing.isCore) return
+        val scoreDates = dao.getAllScoresSnapshot()
+            .filter { it.categoryId == id }
+            .map { it.dateIso }
         dao.deleteAllScoresForCategory(id)
         if (existing.isDeleted) {
             dao.hardDeleteCustomCategory(id)
+            cloudSync?.deleteCategoryAsync(id, scoreDates)
+        } else {
+            cloudSync?.deleteScoresForCategoryAsync(id, scoreDates)
         }
     }
 
     suspend fun setScore(categoryId: String, dateIso: String, score: Int) {
-        val clamped = score.coerceIn(1, 10)
-        dao.upsertScore(
-            DailyScoreEntity(
-                categoryId = categoryId,
-                dateIso = dateIso,
-                score = clamped,
-                updatedAtMillis = System.currentTimeMillis()
-            )
+        val entity = DailyScoreEntity(
+            categoryId = categoryId,
+            dateIso = dateIso,
+            score = score.coerceIn(1, 10),
+            updatedAtMillis = System.currentTimeMillis()
         )
+        dao.upsertScore(entity)
+        cloudSync?.pushScoreAsync(entity)
     }
 
     suspend fun clearScore(categoryId: String, dateIso: String) {
         dao.deleteScore(categoryId, dateIso)
+        cloudSync?.deleteScoreAsync(categoryId, dateIso)
     }
 
     suspend fun saveScoresForDate(dateIso: String, updates: Map<String, Int?>) {
@@ -140,15 +172,16 @@ class SamikshaRepository(private val dao: SamikshaDao) {
         for ((categoryId, score) in updates) {
             if (score == null) {
                 dao.deleteScore(categoryId, dateIso)
+                cloudSync?.deleteScoreAsync(categoryId, dateIso)
             } else {
-                dao.upsertScore(
-                    DailyScoreEntity(
-                        categoryId = categoryId,
-                        dateIso = dateIso,
-                        score = score.coerceIn(1, 10),
-                        updatedAtMillis = now
-                    )
+                val entity = DailyScoreEntity(
+                    categoryId = categoryId,
+                    dateIso = dateIso,
+                    score = score.coerceIn(1, 10),
+                    updatedAtMillis = now
                 )
+                dao.upsertScore(entity)
+                cloudSync?.pushScoreAsync(entity)
             }
         }
     }
@@ -157,14 +190,15 @@ class SamikshaRepository(private val dao: SamikshaDao) {
         val trimmed = note.trim()
         if (trimmed.isEmpty()) {
             dao.deleteNote(dateIso)
+            cloudSync?.deleteNoteAsync(dateIso)
         } else {
-            dao.upsertNote(
-                DailyNoteEntity(
-                    dateIso = dateIso,
-                    note = note,
-                    updatedAtMillis = System.currentTimeMillis()
-                )
+            val entity = DailyNoteEntity(
+                dateIso = dateIso,
+                note = note,
+                updatedAtMillis = System.currentTimeMillis()
             )
+            dao.upsertNote(entity)
+            cloudSync?.pushNoteAsync(entity)
         }
     }
 

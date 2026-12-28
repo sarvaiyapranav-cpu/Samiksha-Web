@@ -1,0 +1,138 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isValidRecordId(id) {
+      return id is string && id.matches('^[a-f0-9]{32}$');
+    }
+
+    function isValidBase64(s, minLen, maxLen) {
+      return s is string
+        && s.size() >= minLen
+        && s.size() <= maxLen
+        && s.matches('^[A-Za-z0-9+/=]+$');
+    }
+
+    function isValidVaultConfig(data) {
+      return data.keys().hasAll([
+          'version',
+          'algorithm',
+          'iterations',
+          'saltBase64',
+          'verifierIvBase64',
+          'verifierCiphertextBase64',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'version',
+          'algorithm',
+          'iterations',
+          'saltBase64',
+          'verifierIvBase64',
+          'verifierCiphertextBase64',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.version == 1
+        && data.algorithm == 'PBKDF2-SHA256-AES-256-GCM'
+        && data.iterations is int && data.iterations >= 100000 && data.iterations <= 1000000
+        && isValidBase64(data.saltBase64, 16, 64)
+        && isValidBase64(data.verifierIvBase64, 12, 32)
+        && isValidBase64(data.verifierCiphertextBase64, 24, 512)
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidEncryptedRecord(data) {
+      return data.keys().hasAll(['v', 'iv', 'ct', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['v', 'iv', 'ct', 'createdAt', 'updatedAt'])
+        && data.v == 1
+        && isValidBase64(data.iv, 12, 32)
+        && isValidBase64(data.ct, 24, 32768)
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      // Zero-knowledge vault configuration (salt + verifier only; never stores keys or passphrases)
+      match /vault/{docId} {
+        allow read: if isOwner(userId) && docId == 'config';
+        allow create: if isOwner(userId)
+          && docId == 'config'
+          && isValidVaultConfig(incoming());
+        allow update: if isOwner(userId)
+          && docId == 'config'
+          && isValidVaultConfig(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'iterations',
+            'saltBase64',
+            'verifierIvBase64',
+            'verifierCiphertextBase64',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && docId == 'config';
+      }
+
+      // Opaque AES-256-GCM encrypted journal records (categories, scores, reflections, preferences)
+      match /records/{recordId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidRecordId(recordId)
+          && isValidEncryptedRecord(incoming());
+        allow update: if isOwner(userId)
+          && isValidRecordId(recordId)
+          && isValidEncryptedRecord(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'v',
+            'iv',
+            'ct',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId);
+      }
+
+      // Legacy plaintext collections: strictly block all new creates/updates; allow owner cleanup only
+      match /categories/{categoryId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if false;
+      }
+      match /scores/{scoreId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if false;
+      }
+      match /notes/{dateIso} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if false;
+      }
+      match /preferences/{prefId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
